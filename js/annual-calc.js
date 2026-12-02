@@ -72,8 +72,11 @@ export function benefCheck(list, max = 3) {
 // ---------------------------------------------------------------- ล.ย.01
 // รายการและวงเงินตามประกาศปีภาษี 2569 (สรุปจาก krungsri.com 24 พ.ย. 2569 และ thairath.co.th 27 พ.ย. 2569) —
 // ปีถัดไปอาจเปลี่ยน: HR ปิดรายการที่ไม่ใช้แล้วได้ในหน้าตั้งค่า (af_settings ly_off) โดยไม่ต้องแก้โค้ด
-// kind: amount (บาท) · count (คน) · auto (บริษัทมีข้อมูลแล้ว ไม่ต้องกรอก/แนบ)
+// kind: amount (บาท ช่องเดียว) · lines (หลายรายการ + ยอดแต่ละรายการ — user 2026-12-02 "บวกๆ") · children · parents (รายคน + เลขบัตร)
+//       count (คน) · auto (บริษัทมีข้อมูลแล้ว) · na (แสดงแต่เลือกไม่ได้) · auto-spouse
 // docs = เอกสารที่ต้องแนบ (แสดงในคู่มือและข้างช่องแนบ)
+// เปลี่ยน 2026-12-02 (user): บุตรใส่รายคน (วันเกิด + เลขบัตร → ระบบนับลำดับ/สิทธิ์เอง) · บิดามารดาใส่ชื่อ + เลขบัตร ·
+// เบี้ยประกัน / RMF / Thai ESG / ดอกเบี้ยบ้าน / บริจาค เพิ่มได้หลายรายการพร้อมยอด · ลบค่าฝากครรภ์ · กอช. เลือกไม่ได้
 export const LY_GROUPS = [
   { key: "family", title: "ครอบครัว" },
   { key: "ins", title: "ประกัน" },
@@ -81,16 +84,19 @@ export const LY_GROUPS = [
   { key: "home", title: "ที่อยู่อาศัยและอื่น ๆ" },
   { key: "donate", title: "เงินบริจาค" },
 ];
+// คอลัมน์ของรายการแบบ lines: [ชื่อช่อง, หัวข้อ, ตัวอย่าง] — ยอดเงินมีทุกแถวเสมอ (amount)
+export const LINE_COLS = {
+  ins: [["name", "บริษัทประกัน", "เช่น AIA, เมืองไทยประกันชีวิต"], ["ref", "เลขที่กรมธรรม์", "ถ้ามี"]],
+  fund: [["name", "ชื่อกองทุน / บลจ. ที่ซื้อ", "เช่น KFRMF / บลจ.กรุงศรี"]],
+  bank: [["name", "ธนาคาร / ผู้ให้กู้", "เช่น ธนาคารออมสิน"], ["ref", "เลขที่สัญญา", "ถ้ามี"]],
+  donee: [["name", "ผู้รับบริจาค", "เช่น โรงพยาบาลพิจิตร"]],
+};
 export const LY_ITEMS = [
   { key: "spouse", g: "family", kind: "auto-spouse", label: "คู่สมรสไม่มีเงินได้", cap: "60,000 บาท",
     note: "ได้เมื่อจดทะเบียนสมรส และคู่สมรสไม่มีเงินได้ตลอดปีภาษี", docs: ["สำเนาทะเบียนสมรส", "สำเนาบัตรประชาชนคู่สมรส"] },
-  { key: "child", g: "family", kind: "count", label: "บุตร (คนที่ 1 หรือเกิดก่อนปี 2561)", cap: "คนละ 30,000 บาท", per: 30000,
-    note: "อายุไม่เกิน 20 ปี หรือไม่เกิน 25 ปีและยังเรียนอยู่ · ต่างฝ่ายต่างหักได้คนละครึ่งถ้าคู่สมรสมีเงินได้",
-    docs: ["สำเนาสูติบัตรบุตร", "หนังสือรับรองการศึกษา (บุตรอายุ 20–25 ปี)"] },
-  { key: "child2", g: "family", kind: "count", label: "บุตรคนที่ 2 เป็นต้นไป ที่เกิดตั้งแต่ปี 2561", cap: "คนละ 60,000 บาท", per: 60000,
-    note: "", docs: ["สำเนาสูติบัตรบุตรทุกคน (เพื่อดูลำดับบุตร)"] },
-  { key: "prenatal", g: "family", kind: "amount", label: "ค่าฝากครรภ์และคลอดบุตร", cap: "ไม่เกิน 60,000 บาท ต่อการตั้งครรภ์", max: 60000,
-    note: "", docs: ["ใบเสร็จรับเงินจากสถานพยาบาล"] },
+  { key: "children", g: "family", kind: "children", label: "บุตร", cap: "คนที่ 1 = 30,000 · คนที่ 2 ขึ้นไปที่เกิดตั้งแต่ปี 2561 = คนละ 60,000",
+    note: "ใส่บุตรทุกคนเรียงตามจริง (รวมคนที่อายุเกินแล้ว) เพื่อนับลำดับ · ใช้สิทธิ์ได้เมื่ออายุไม่เกิน 20 ปี หรือไม่เกิน 25 ปีและยังเรียนอยู่ · ต่างฝ่ายต่างหักได้คนละครึ่งถ้าคู่สมรสมีเงินได้",
+    docs: ["สำเนาสูติบัตรบุตรทุกคน (เพื่อดูลำดับบุตร)", "หนังสือรับรองการศึกษา (บุตรอายุ 20–25 ปี)"] },
   { key: "parents", g: "family", kind: "parents", label: "อุปการะเลี้ยงดูบิดามารดา", cap: "คนละ 30,000 บาท (ไม่เกิน 4 คน)", per: 30000,
     note: "บิดามารดาอายุ 60 ปีขึ้นไป เงินได้ไม่เกิน 30,000 บาท/ปี · พี่น้องใช้สิทธิซ้ำคนเดียวกันไม่ได้",
     docs: ["หนังสือรับรองการหักลดหย่อนค่าอุปการะเลี้ยงดูบิดามารดา (ล.ย.03)", "สำเนาบัตรประชาชนบิดา/มารดา"] },
@@ -98,48 +104,76 @@ export const LY_ITEMS = [
     note: "ผู้พิการมีบัตรประจำตัวคนพิการ และเงินได้ไม่เกิน 30,000 บาท/ปี",
     docs: ["หนังสือรับรองการเป็นผู้อุปการะ (ล.ย.04)", "สำเนาบัตรประจำตัวคนพิการ"] },
   { key: "sso", g: "ins", kind: "auto", label: "เงินสมทบประกันสังคม", cap: "ไม่เกิน 10,500 บาท", note: "บริษัทหักให้อัตโนมัติจากเงินเดือน ไม่ต้องกรอก", docs: [] },
-  { key: "life", g: "ins", kind: "amount", label: "เบี้ยประกันชีวิต / สะสมทรัพย์ (ของตนเอง)", cap: "ไม่เกิน 100,000 บาท", max: 100000,
+  { key: "life", g: "ins", kind: "lines", cols: "ins", label: "เบี้ยประกันชีวิต / สะสมทรัพย์ (ของตนเอง)", cap: "ไม่เกิน 100,000 บาท", max: 100000,
     note: "กรมธรรม์คุ้มครอง 10 ปีขึ้นไป กับบริษัทประกันในไทย · รวมกับเบี้ยประกันสุขภาพตนเองไม่เกิน 100,000",
     docs: ["หนังสือรับรองการชำระเบี้ยประกัน หรือใบเสร็จค่าเบี้ยงวดล่าสุด", "หน้ากรมธรรม์ที่แสดงระยะเวลาคุ้มครอง"] },
-  { key: "spouse_life", g: "ins", kind: "amount", label: "เบี้ยประกันชีวิตของคู่สมรสที่ไม่มีเงินได้", cap: "ไม่เกิน 10,000 บาท", max: 10000,
+  { key: "spouse_life", g: "ins", kind: "lines", cols: "ins", label: "เบี้ยประกันชีวิตของคู่สมรสที่ไม่มีเงินได้", cap: "ไม่เกิน 10,000 บาท", max: 10000,
     note: "", docs: ["หนังสือรับรองการชำระเบี้ยประกันของคู่สมรส"] },
-  { key: "health", g: "ins", kind: "amount", label: "เบี้ยประกันสุขภาพ (ของตนเอง)", cap: "ไม่เกิน 25,000 บาท", max: 25000,
+  { key: "health", g: "ins", kind: "lines", cols: "ins", label: "เบี้ยประกันสุขภาพ (ของตนเอง)", cap: "ไม่เกิน 25,000 บาท", max: 25000,
     note: "รวมกับเบี้ยประกันชีวิตไม่เกิน 100,000", docs: ["หนังสือรับรองการชำระเบี้ยประกันสุขภาพ"] },
-  { key: "parent_health", g: "ins", kind: "amount", label: "เบี้ยประกันสุขภาพบิดามารดา", cap: "ไม่เกิน 15,000 บาท", max: 15000,
+  { key: "parent_health", g: "ins", kind: "lines", cols: "ins", label: "เบี้ยประกันสุขภาพบิดามารดา", cap: "ไม่เกิน 15,000 บาท", max: 15000,
     note: "บิดามารดามีเงินได้ไม่เกิน 30,000 บาท/ปี · พี่น้องจ่ายร่วมกันให้เฉลี่ยตามจำนวนคนที่จ่าย", docs: ["หนังสือรับรองการชำระเบี้ยประกันสุขภาพบิดามารดา"] },
-  { key: "pension", g: "save", kind: "amount", label: "เบี้ยประกันชีวิตแบบบำนาญ", cap: "15% ของเงินได้ ไม่เกิน 200,000 บาท", max: 200000, ret: true,
+  { key: "pension", g: "save", kind: "lines", cols: "ins", label: "เบี้ยประกันชีวิตแบบบำนาญ", cap: "15% ของเงินได้ ไม่เกิน 200,000 บาท", max: 200000, ret: true,
     note: "นับรวมกลุ่มเงินออมเพื่อเกษียณไม่เกิน 500,000", docs: ["หนังสือรับรองการชำระเบี้ยประกันแบบบำนาญ"] },
   { key: "pvd", g: "save", kind: "auto", label: "เงินสะสมกองทุนสำรองเลี้ยงชีพ", cap: "15% ของค่าจ้าง", note: "บริษัทหักให้อัตโนมัติ ไม่ต้องกรอก", docs: [] },
-  { key: "rmf", g: "save", kind: "amount", seller: true, label: "กองทุนรวมเพื่อการเลี้ยงชีพ (RMF)", cap: "30% ของเงินได้ ไม่เกิน 500,000 บาท", max: 500000, ret: true,
+  { key: "rmf", g: "save", kind: "lines", cols: "fund", label: "กองทุนรวมเพื่อการเลี้ยงชีพ (RMF)", cap: "30% ของเงินได้ ไม่เกิน 500,000 บาท", max: 500000, ret: true,
     note: "นับรวมกลุ่มเงินออมเพื่อเกษียณไม่เกิน 500,000", docs: ["หลักฐานการซื้อหน่วยลงทุน / หนังสือรับรองจาก บลจ."] },
-  { key: "nsf", g: "save", kind: "amount", label: "กองทุนการออมแห่งชาติ (กอช.)", cap: "ไม่เกิน 30,000 บาท", max: 30000, ret: true,
-    note: "", docs: ["หลักฐานการส่งเงินสะสม กอช."] },
-  { key: "thaiesg", g: "save", kind: "amount", seller: true, label: "กองทุน Thai ESG / Thai ESGX (เงินลงทุนใหม่)", cap: "30% ของเงินได้ ไม่เกิน 300,000 บาท", max: 300000,
+  { key: "nsf", g: "save", kind: "na", label: "กองทุนการออมแห่งชาติ (กอช.)", cap: "ไม่เกิน 30,000 บาท",
+    note: "พนักงานบริษัทเป็นผู้ประกันตนมาตรา 33 จึงเป็นสมาชิก กอช. ไม่ได้ — รายการนี้ใช้ไม่ได้", docs: [] },
+  { key: "thaiesg", g: "save", kind: "lines", cols: "fund", label: "กองทุน Thai ESG / Thai ESGX (เงินลงทุนใหม่)", cap: "30% ของเงินได้ ไม่เกิน 300,000 บาท", max: 300000,
     note: "ถือครองอย่างน้อย 5 ปี · ตรวจประกาศสรรพากรว่าปีภาษีนี้ยังลดหย่อนได้", docs: ["หลักฐานการซื้อหน่วยลงทุน / หนังสือรับรองจาก บลจ."] },
-  { key: "esgx_ltf", g: "save", kind: "amount", seller: true, label: "Thai ESGX จากการสับเปลี่ยน LTF", cap: "ไม่เกิน 50,000 บาท ต่อปี", max: 50000,
+  { key: "esgx_ltf", g: "save", kind: "lines", cols: "fund", label: "Thai ESGX จากการสับเปลี่ยน LTF", cap: "ไม่เกิน 50,000 บาท ต่อปี", max: 50000,
     note: "เฉพาะผู้ที่สับเปลี่ยน LTF ในปี 2568", docs: ["หนังสือรับรองการสับเปลี่ยนจาก บลจ."] },
-  { key: "home_loan", g: "home", kind: "amount", label: "ดอกเบี้ยเงินกู้ซื้อ/สร้างที่อยู่อาศัย", cap: "ไม่เกิน 100,000 บาท", max: 100000,
-    note: "", docs: ["หนังสือรับรองดอกเบี้ยจากธนาคาร หรือสัญญากู้ + ตารางผ่อนชำระ"] },
+  { key: "home_loan", g: "home", kind: "lines", cols: "bank", label: "ดอกเบี้ยเงินกู้ซื้อ/สร้างที่อยู่อาศัย", cap: "ไม่เกิน 100,000 บาท (ยอดดอกเบี้ยทั้งปี)", max: 100000,
+    note: "ใส่ยอดดอกเบี้ยที่จ่ายทั้งปี (ไม่ใช่ยอดผ่อนเงินต้น) แยกตามธนาคาร", docs: ["หนังสือรับรองดอกเบี้ยจากธนาคาร หรือสัญญากู้ + ตารางผ่อนชำระ"] },
   { key: "solar", g: "home", kind: "amount", label: "ติดตั้งโซลาร์รูฟท็อปบนที่อยู่อาศัย", cap: "ไม่เกิน 200,000 บาท (ใช้สิทธิได้ครั้งเดียว)", max: 200000,
     note: "ระบบออนกริดไม่เกิน 10 kWp ติดตั้งและเชื่อมต่อระบบไฟฟ้าแล้ว", docs: ["ใบกำกับภาษีอิเล็กทรอนิกส์ (e-Tax Invoice)", "หลักฐานการเชื่อมต่อระบบไฟฟ้า"] },
   { key: "social_ent", g: "home", kind: "amount", label: "เงินลงทุนในวิสาหกิจเพื่อสังคม", cap: "ไม่เกิน 100,000 บาท", max: 100000,
     note: "", docs: ["หลักฐานการลงทุน"] },
   { key: "art", g: "home", kind: "amount", label: "ค่าซื้องานศิลปะ (ศิลปินที่ขึ้นทะเบียน)", cap: "ไม่เกิน 100,000 บาท", max: 100000,
     note: "", docs: ["ใบเสร็จ / ใบกำกับภาษีเต็มรูปที่ระบุชื่อและเลขผู้เสียภาษีของผู้ซื้อ"] },
-  { key: "donate_edu", g: "donate", kind: "amount", label: "บริจาคเพื่อการศึกษา การกีฬา โรงพยาบาลรัฐ (หักได้ 2 เท่า)", cap: "ไม่เกิน 10% ของเงินได้หลังหักลดหย่อน",
+  { key: "donate_edu", g: "donate", kind: "lines", cols: "donee", label: "บริจาคเพื่อการศึกษา การกีฬา โรงพยาบาลรัฐ (หักได้ 2 เท่า)", cap: "ไม่เกิน 10% ของเงินได้หลังหักลดหย่อน",
     note: "ส่วนใหญ่ต้องผ่านระบบ e-Donation", docs: ["ใบอนุโมทนาบัตร / หลักฐาน e-Donation"] },
-  { key: "donate", g: "donate", kind: "amount", spec: true, label: "เงินบริจาคทั่วไป", cap: "ไม่เกิน 10% ของเงินได้หลังหักลดหย่อน",
+  { key: "donate", g: "donate", kind: "lines", cols: "donee", label: "เงินบริจาคทั่วไป", cap: "ไม่เกิน 10% ของเงินได้หลังหักลดหย่อน",
     note: "บริจาควัด/มูลนิธิ ต้องผ่าน e-Donation (แจ้งเลขบัตรประชาชนตอนบริจาค)", docs: ["ใบอนุโมทนาบัตร / หลักฐาน e-Donation"] },
-  { key: "donate_party", g: "donate", kind: "amount", label: "บริจาคพรรคการเมือง", cap: "ไม่เกิน 10,000 บาท", max: 10000,
+  { key: "donate_party", g: "donate", kind: "lines", cols: "donee", label: "บริจาคพรรคการเมือง", cap: "ไม่เกิน 10,000 บาท", max: 10000,
     note: "", docs: ["หลักฐานการบริจาค"] },
 ];
 export const LY = Object.fromEntries(LY_ITEMS.map(i => [i.key, i]));
+export const LY_INPUT = it => !["auto", "na"].includes(it.kind);          // รายการที่พนักงานกรอกได้ (HR ปิด/เปิดได้)
 export const MARITAL = [["single", "โสด"], ["married", "สมรส"], ["widowed", "หม้าย"]];
 export const MARRIAGE = [["all_year", "สมรสและอยู่ร่วมกันตลอดปีภาษี"], ["married_in_year", "สมรสระหว่างปีภาษี"],
   ["divorced_in_year", "หย่าระหว่างปีภาษี"], ["died_in_year", "คู่สมรสตายระหว่างปีภาษี"]];
 export const PARENTS = [["f", "บิดา (ของผู้มีเงินได้)"], ["m", "มารดา (ของผู้มีเงินได้)"], ["sf", "บิดาของคู่สมรสที่ไม่มีเงินได้"], ["sm", "มารดาของคู่สมรสที่ไม่มีเงินได้"]];
+export const PARENT_SHORT = { f: "บิดา", m: "มารดา", sf: "บิดาคู่สมรส", sm: "มารดาคู่สมรส" };
+export const ADDR_KEYS = [["no", "เลขที่"], ["moo", "หมู่ที่"], ["village", "หมู่บ้าน"], ["building", "อาคาร"], ["room", "ห้องเลขที่"], ["floor", "ชั้นที่"],
+  ["soi", "ตรอก/ซอย"], ["yaek", "แยก"], ["road", "ถนน"], ["sub", "ตำบล/แขวง"], ["dist", "อำเภอ/เขต"], ["prov", "จังหวัด"], ["zip", "รหัสไปรษณีย์"]];
 
 const num = v => { const n = Number(String(v ?? "").replace(/,/g, "")); return isFinite(n) ? n : 0; };
+const digits = v => String(v ?? "").replace(/\D/g, "");
+const r2 = n => Math.round(n * 100) / 100;
+const nameOk = s => String(s ?? "").trim().length >= 2;
+export const lineTotal = rows => r2((rows || []).reduce((s, x) => s + num(x?.amount), 0));
+export const lyYearCE = p => (+p?.tax_year || 2570) - 543;
+
+// บุตร: เรียงตามวันเกิด (ใส่ทุกคน) → คนแรก 30,000 · คนที่ 2 ขึ้นไปที่เกิดตั้งแต่ปี 2561 (2018) คนละ 60,000 ·
+// อายุ (ปีภาษี − ปีเกิด) ไม่เกิน 20 = ได้ · 21–25 ต้องยังเรียนอยู่ · เกิน 25 = ไม่ได้ (ยังนับลำดับ)
+export function childAllow(children, yearCE) {
+  const xs = (children || []).map((c, i) => ({ ...c, i })).filter(c => /^\d{4}-\d\d-\d\d$/.test(c.dob || ""))
+    .sort((a, b) => (a.dob < b.dob ? -1 : a.dob > b.dob ? 1 : a.i - b.i));
+  const out = (children || []).map(c => ({ order: null, age: null, amount: 0, why: c.dob ? "" : "ใส่วันเกิด" }));
+  xs.forEach((c, k) => {
+    const by = +c.dob.slice(0, 4), age = yearCE - by, o = out[c.i];
+    o.order = k + 1; o.age = age;
+    const rate = k > 0 && by >= 2018 ? 60000 : 30000;
+    if (age < 0) o.why = "เกิดหลังปีภาษี";
+    else if (age <= 20) o.amount = rate;
+    else if (age <= 25 && c.study) o.amount = rate;
+    else o.why = age <= 25 ? "อายุเกิน 20 ปี — ติ๊ก “ยังเรียนอยู่” ถ้ายังศึกษา" : "อายุเกิน 25 ปี (นับลำดับอย่างเดียว)";
+  });
+  return { rows: out, total: out.reduce((s, x) => s + x.amount, 0) };
+}
+
 // รายการที่พนักงานขอใช้สิทธิ์ (ต้องแนบไฟล์) — p = payload ของ ล.ย.01
 export function lyClaimed(p, off = []) {
   const out = [];
@@ -148,7 +182,8 @@ export function lyClaimed(p, off = []) {
     const v = p?.items?.[it.key];
     if (it.kind === "auto-spouse") { if (p?.marital === "married" && p?.spouse_income === "no") out.push(it.key); continue; }
     if (it.kind === "parents") { if ((v || []).length) out.push(it.key); continue; }
-    if (it.kind === "count" || it.kind === "amount") { if (num(v) > 0) out.push(it.key); }
+    if (it.kind === "children") { if (childAllow(p?.children, lyYearCE(p)).total > 0) out.push(it.key); continue; }
+    if (it.kind === "count" || it.kind === "amount" || it.kind === "lines") { if (num(v) > 0) out.push(it.key); }
   }
   return out;
 }
@@ -157,41 +192,128 @@ export function validThaiId(s) {
   let sum = 0; for (let i = 0; i < 12; i++) sum += +s[i] * (13 - i);
   return (11 - sum % 11) % 10 === +s[12];
 }
+export const validPhone = s => /^0\d{8,9}$/.test(digits(s));
+// ที่อยู่ครบพอใช้: เลขที่ · ตำบล · อำเภอ · จังหวัด · รหัสไปรษณีย์ 5 หลัก
+export function addrMissing(a) {
+  a = a || {};
+  const miss = [["no", "เลขที่"], ["sub", "ตำบล/แขวง"], ["dist", "อำเภอ/เขต"], ["prov", "จังหวัด"]].filter(([k]) => !String(a[k] || "").trim()).map(([, l]) => l);
+  if (!/^\d{5}$/.test(String(a.zip || "").trim())) miss.push("รหัสไปรษณีย์ 5 หลัก");
+  return miss;
+}
 // ตรวจก่อนส่ง — files = { itemKey: [fileId…] } · คืนข้อความผิดข้อแรก หรือ ""
 // keepTaxId = แก้ฉบับเดิมโดยไม่พิมพ์เลขใหม่ (server ใช้เลขเดิม)
-export function lyCheck(p, files = {}, off = [], { keepTaxId = false } = {}) {
-  if (!(keepTaxId && !p?.tax_id) && !validThaiId(String(p?.tax_id || "").replace(/\D/g, ""))) return "เลขประจำตัวผู้เสียภาษี (เลขบัตรประชาชน 13 หลัก) ไม่ถูกต้อง";
+export function lyCheck(p, files = {}, off = [], { keepTaxId = false, contact = true } = {}) {
+  if (!(keepTaxId && !p?.tax_id) && !validThaiId(digits(p?.tax_id))) return "เลขประจำตัวผู้เสียภาษี (เลขบัตรประชาชน 13 หลัก) ไม่ถูกต้อง";
+  if (contact) {
+    if (!validPhone(p.phone)) return "กรุณาใส่เบอร์โทรศัพท์มือถือ (10 หลัก ขึ้นต้นด้วย 0)";
+    const m1 = addrMissing(p.addr); if (m1.length) return `ที่อยู่ตามทะเบียนบ้าน: กรุณากรอก ${m1.join(" · ")}`;
+    if (!["same", "other"].includes(p.cur_mode)) return "ที่อยู่ปัจจุบัน: เลือกว่าเหมือนทะเบียนบ้าน หรือที่อื่น";
+    if (p.cur_mode === "other") { const m2 = addrMissing(p.cur_addr); if (m2.length) return `ที่อยู่ปัจจุบัน: กรุณากรอก ${m2.join(" · ")}`; }
+  }
   if (!MARITAL.some(([k]) => k === p.marital)) return "กรุณาเลือกสถานภาพ";
   if (p.marital === "married" && !["yes", "no"].includes(p.spouse_income)) return "กรุณาระบุว่าคู่สมรสมีเงินได้หรือไม่";
   if (p.marital === "married" && !MARRIAGE.some(([k]) => k === p.marriage)) return "กรุณาเลือกสถานภาพการสมรส";
+  const married0 = p.marital === "married" && p.spouse_income === "no";
   for (const it of LY_ITEMS) {
+    if (off.includes(it.key)) continue;
     const v = p.items?.[it.key];
+    if (it.kind === "na" && num(v) > 0) return `${it.label}: ${it.note}`;
     if (it.kind === "amount" && v != null && v !== "" && (num(v) < 0 || !isFinite(Number(String(v).replace(/,/g, ""))))) return `${it.label}: จำนวนเงินไม่ถูกต้อง`;
-    if (it.kind === "amount" && it.max && num(v) > it.max) return `${it.label}: เกินวงเงิน ${it.cap}`;
+    if ((it.kind === "amount" || it.kind === "lines") && it.max && num(v) > it.max) return `${it.label}: รวมเกินวงเงิน ${it.cap}`;
     if (it.kind === "count" && v != null && v !== "" && (!Number.isInteger(num(v)) || num(v) < 0 || num(v) > 20)) return `${it.label}: จำนวนคนไม่ถูกต้อง`;
-    if (it.seller && num(v) > 0 && !(p.sellers?.[it.key] || "").trim()) return `${it.label}: กรุณาระบุชื่อผู้ขายหน่วยลงทุน (บลจ./ธนาคาร)`;
-    if (it.spec && num(v) > 0 && !(p.donate_spec || "").trim()) return `${it.label}: กรุณาระบุว่าบริจาคให้ที่ไหน`;
+    if (it.kind === "lines" && num(v) > 0) {
+      const rows = p.lines?.[it.key] || [];
+      for (const [i, x] of rows.entries()) {
+        if (!nameOk(x.name)) return `${it.label} รายการที่ ${i + 1}: กรุณากรอก${LINE_COLS[it.cols][0][1]}`;
+        if (!(num(x.amount) > 0)) return `${it.label} รายการที่ ${i + 1}: กรุณากรอกจำนวนเงิน`;
+      }
+      if (lineTotal(rows) !== r2(num(v))) return `${it.label}: ยอดรวมไม่ตรงกับรายการ`;
+    }
   }
-  if (num(p.items?.spouse_life) > 0 && !(p.marital === "married" && p.spouse_income === "no")) return "เบี้ยประกันชีวิตคู่สมรสใช้ได้เฉพาะคู่สมรสที่ไม่มีเงินได้";
-  const sp = (p.items?.parents || []).filter(k => k === "sf" || k === "sm");
-  if (sp.length && !(p.marital === "married" && p.spouse_income === "no")) return "บิดามารดาของคู่สมรสใช้ได้เฉพาะคู่สมรสที่ไม่มีเงินได้";
+  const ch = p.children || [];
+  for (const [i, c] of ch.entries()) {
+    if (!nameOk(c.name)) return `บุตรคนที่ ${i + 1}: กรุณากรอกชื่อ-นามสกุล`;
+    if (!/^\d{4}-\d\d-\d\d$/.test(c.dob || "")) return `บุตรคนที่ ${i + 1}: กรุณาใส่วันเกิด`;
+    if (!validThaiId(digits(c.id))) return `บุตรคนที่ ${i + 1}: เลขบัตรประชาชน 13 หลักไม่ถูกต้อง`;
+  }
+  if (ch.length > 20) return "บุตรใส่ได้ไม่เกิน 20 คน";
+  const pa = p.items?.parents || [], seen = new Set();
+  for (const [i, x] of pa.entries()) {
+    const lab = PARENT_SHORT[x?.rel] || `คนที่ ${i + 1}`;
+    if (!PARENT_SHORT[x?.rel]) return `บิดามารดา คนที่ ${i + 1}: เลือกว่าเป็นใคร`;
+    if (seen.has(x.rel)) return `บิดามารดา: ${lab} ซ้ำกัน`; seen.add(x.rel);
+    if ((x.rel === "sf" || x.rel === "sm") && !married0) return "บิดามารดาของคู่สมรสใช้ได้เฉพาะคู่สมรสที่ไม่มีเงินได้";
+    if (!nameOk(x.name)) return `${lab}: กรุณากรอกชื่อ-นามสกุล`;
+    if (!validThaiId(digits(x.id))) return `${lab}: เลขบัตรประชาชน 13 หลักไม่ถูกต้อง`;
+  }
+  if (num(p.items?.spouse_life) > 0 && !married0) return "เบี้ยประกันชีวิตคู่สมรสใช้ได้เฉพาะคู่สมรสที่ไม่มีเงินได้";
   if (num(p.items?.life) + num(p.items?.health) > 100000) return "เบี้ยประกันชีวิต + ประกันสุขภาพของตนเอง รวมกันไม่เกิน 100,000 บาท";
   for (const k of lyClaimed(p, off)) if (!(files[k] || []).length) return `${LY[k].label}: กรุณาแนบหลักฐาน`;
   return "";
 }
-// ยอดลดหย่อนโดยประมาณ (แสดงให้พนักงานดู — ไม่คิดเพดาน % ของเงินได้ เพราะหน้านี้ไม่มีเงินเดือน)
-export function lyEstimate(p, off = []) {
-  let t = 0;
-  for (const k of lyClaimed(p, off)) {
-    const it = LY[k], v = p.items?.[k];
-    if (it.kind === "auto-spouse") t += 60000;
-    else if (it.kind === "parents") t += (v || []).length * 30000;
-    else if (it.kind === "count") t += num(v) * it.per;
-    else if (k === "donate_edu") t += num(v) * 2;
-    else t += it.max ? Math.min(num(v), it.max) : num(v);
-  }
-  return t;
+// ยอดลดหย่อนแต่ละรายการ / รวม โดยประมาณ (แสดงให้พนักงานดู — ไม่คิดเพดาน % ของเงินได้ เพราะหน้านี้ไม่มีเงินเดือน)
+export function lyAmount(p, k) {
+  const it = LY[k], v = p.items?.[k];
+  if (it.kind === "auto-spouse") return 60000;
+  if (it.kind === "parents") return (v || []).length * 30000;
+  if (it.kind === "children") return childAllow(p.children, lyYearCE(p)).total;
+  if (it.kind === "count") return num(v) * it.per;
+  if (k === "donate_edu") return num(v) * 2;
+  return it.max ? Math.min(num(v), it.max) : num(v);
 }
+export function lyEstimate(p, off = []) {
+  return lyClaimed(p, off).reduce((t, k) => t + lyAmount(p, k), 0);
+}
+
+// ---------------------------------------------------------------- ที่อยู่: ข้อความบรรทัดเดียว (ทะเบียนภาษี / สัญญาจ้าง) → ช่องตามแบบ ล.ย.01
+// "993/44 แสงจันทร์ฉาย หมู่ 4 ต.เขาทราย อ.ทับคล้อ จ.พิจิตร" · "39 ซอยรามคำแหง 118 แขวงสะพานสูง เขตสะพานสูง กรุงเทพมหานคร" ·
+// "166 เขาเจ็ดลูก ทับคล้อ พิจิตร" (ไม่มีคำนำ: 3 คำท้าย = ตำบล อำเภอ จังหวัด) — เดาไม่ได้ก็ปล่อยให้พนักงานแก้
+const MARK = [["moo", /^(?:หมู่ที่|หมู่|ม\.)$/], ["soi", /^(?:ซอย|ซ\.|ตรอก)$/], ["road", /^(?:ถนน|ถ\.)$/], ["sub", /^(?:ตำบล|ต\.|แขวง)$/],
+  ["dist", /^(?:อำเภอ|อ\.|เขต)$/], ["prov", /^(?:จังหวัด|จ\.)$/], ["building", /^อาคาร$/], ["room", /^ห้อง(?:เลขที่)?$/], ["floor", /^ชั้น(?:ที่)?$/]];
+const BKK = /^(?:กรุงเทพมหานคร|กรุงเทพฯ?|กทม\.?)$/;
+export function splitAddr(text, zip = "") {
+  let s = String(text || "").replace(/\s+/g, " ").trim();
+  const out = {};
+  const z = s.match(/\s(\d{5})$/); if (z) { out.zip = z[1]; s = s.slice(0, -6).trim(); }
+  if (/^\d{5}$/.test(String(zip || "").trim())) out.zip = String(zip).trim();
+  if (!s) return out;
+  // แยกคำนำที่ติดกับคำ เช่น "ต.เขาทราย" "ซอยปริยานนท์" "แขวงท่าข้าม" → "ต. เขาทราย"
+  s = s.replace(/(^|\s)(หมู่ที่|ม\.|ซ\.|ถ\.|ต\.|อ\.|จ\.)(?=\S)/g, "$1$2 ")
+       .replace(/(^|\s)(ตำบล|อำเภอ|จังหวัด|แขวง|เขต|ถนน|ซอย|ตรอก|อาคาร)(?=[^\s่-๋])/g, "$1$2 ")
+       .replace(/(^|\s)หมู่(?=\d)/g, "$1หมู่ ");
+  const tok = s.split(" ");
+  let key = "head"; const seg = { head: [] };
+  for (const t of tok) {
+    const m = MARK.find(([, re]) => re.test(t));
+    if (m) { key = m[0]; seg[key] = seg[key] || []; if (seg[key].length) seg[key].push("|"); continue; }
+    (seg[key] = seg[key] || []).push(t);
+  }
+  const words = k => (seg[k] || []).filter(w => w !== "|");
+  const head = words("head");
+  if (head.length && /\d/.test(head[0])) out.no = head.shift();
+  const anyMark = Object.keys(seg).some(k => k !== "head");
+  if (!anyMark && head.length >= 3) {                         // "166 เขาเจ็ดลูก ทับคล้อ พิจิตร"
+    out.prov = head.pop(); out.dist = head.pop(); out.sub = head.pop();
+  }
+  if (head.length) out.village = head.join(" ");
+  const take1 = k => { const w = words(k); if (!w.length) return []; out[k] = w[0]; return w.slice(1); };
+  if (seg.moo) { const w = words("moo"); out.moo = (w[0] || "").replace(/\D/g, "") || w[0]; const rest = w.slice(1); if (rest.length) out.village = [out.village, ...rest].filter(Boolean).join(" "); }
+  if (seg.soi) out.soi = (seg.soi || []).join(" ").replace(/\s*\|\s*/g, " ซ.");
+  if (seg.road) out.road = words("road").join(" ");
+  for (const k of ["building", "room", "floor"]) if (seg[k]) out[k] = words(k).join(" ");
+  let left = [...take1("sub"), ...take1("dist")];
+  if (seg.prov) out.prov = words("prov").join(" ");
+  else { const b = left.findIndex(w => BKK.test(w)); if (b >= 0) { out.prov = "กรุงเทพมหานคร"; left.splice(b, 1); } else if (left.length) out.prov = left.pop(); }
+  if (out.prov && BKK.test(out.prov)) out.prov = "กรุงเทพมหานคร";
+  return out;
+}
+export const addrText = a => {
+  a = a || {}; const L = { moo: "หมู่ ", soi: "ซ.", road: "ถ.", building: "อาคาร ", room: "ห้อง ", floor: "ชั้น " };
+  const bkk = /กรุงเทพ/.test(a.prov || "");
+  return [a.no, a.building && L.building + a.building, a.room && L.room + a.room, a.floor && L.floor + a.floor, a.village, a.moo && L.moo + a.moo,
+    a.soi && L.soi + a.soi, a.yaek && "แยก " + a.yaek, a.road && L.road + a.road, a.sub && (bkk ? "แขวง" : "ต.") + a.sub, a.dist && (bkk ? "เขต" : "อ.") + a.dist,
+    a.prov && (bkk ? a.prov : "จ." + a.prov), a.zip].filter(Boolean).join(" ");
+};
 
 // ---------------------------------------------------------------- อื่น ๆ
 const TH_M = ["มกราคม", "กุมภาพันธ์", "มีนาคม", "เมษายน", "พฤษภาคม", "มิถุนายน", "กรกฎาคม", "สิงหาคม", "กันยายน", "ตุลาคม", "พฤศจิกายน", "ธันวาคม"];

@@ -140,14 +140,24 @@ async function openSub(id) {
   if (X.form === "ly01") {
     const it = p.items || {}, mar = A.MARITAL.find(([k]) => k === p.marital)?.[1] || "-";
     const fby = k => X.files.filter(f => f.item === k);
-    const line = k => { const x = A.LY[k], v = it[k];
-      const val = x.kind === "auto-spouse" ? "60,000" : x.kind === "parents" ? (v || []).map(c => A.PARENTS.find(([q]) => q === c)?.[1]).join(", ") : x.kind === "count" ? `${v} คน` : money(v);
-      return `<div class="pcx-it"><div class="h"><span>${esc(x.label)}${p.sellers?.[k] ? ` <span class="pcx-mini">· ${esc(p.sellers[k])}</span>` : ""}${k === "donate" && p.donate_spec ? ` <span class="pcx-mini">· ${esc(p.donate_spec)}</span>` : ""}</span><span>${esc(val)}</span></div>
+    const fid = v => { const d = String(v || "").replace(/\D/g, ""); return d.length === 13 ? `${d[0]}-${d.slice(1, 5)}-${d.slice(5, 10)}-${d.slice(10, 12)}-${d[12]}` : d; };
+    const sub = k => { const x = A.LY[k];                     // รายละเอียดที่พนักงานกรอก (บุตร/บิดามารดา/หลายรายการ)
+      if (x.kind === "children") { const c = A.childAllow(p.children, A.lyYearCE(p));
+        return (p.children || []).map((ch, i) => `<div class="pcx-mini">${c.rows[i].order || "-"}. ${esc(ch.name)} · เกิด ${esc(A.thDate(ch.dob))} · ${esc(fid(ch.id))}${ch.study ? " · กำลังศึกษา" : ""} → <b>${c.rows[i].amount ? money(c.rows[i].amount) : esc(c.rows[i].why || "ไม่ได้สิทธิ์")}</b></div>`).join(""); }
+      if (x.kind === "parents") return (it.parents || []).map(q => `<div class="pcx-mini">${esc(A.PARENT_SHORT[q.rel] || q.rel)} · ${esc(q.name || "")} · ${esc(fid(q.id))}</div>`).join("");
+      if (x.kind === "lines") return (p.lines?.[k] || []).map(q => `<div class="pcx-mini">${esc(q.name)}${q.ref ? ` · ${esc(q.ref)}` : ""} · <b>${money(q.amount)}</b></div>`).join("");
+      return ""; };
+    const line = k => { const x = A.LY[k];
+      const val = x.kind === "count" ? `${it[k]} คน` : money(A.lyAmount(p, k));
+      return `<div class="pcx-it"><div class="h"><span>${esc(x.label)}</span><span>${esc(val)}</span></div>${sub(k)}
         <div class="pcx-mini" style="margin:4px 0 8px">ต้องแนบ: ${esc(x.docs.join(" · "))}</div>
         <div class="pcx-files">${fby(k).map(f => `<a class="pcx-file" href="${esc(f.url)}" target="_blank" rel="noopener"><div class="th" ${f.ctype.startsWith("image/") ? `style="background-image:url('${esc(f.url)}')"` : ""}>${f.ctype.startsWith("image/") ? "" : "📄"}</div><div title="${esc(f.name)}">${esc(f.name)}</div></a>`).join("") || `<span class="chip chip-red">ไม่มีไฟล์</span>`}</div></div>`; };
+    const cur = p.cur_mode === "other" ? A.addrText(p.cur_addr) : p.cur_mode === "same" ? "เหมือนทะเบียนบ้าน" : "-";
     body += `<div class="card"><div class="card-b"><div class="grid-f">
-        <div><span class="pcx-mini">เลขประจำตัวผู้เสียภาษี</span><div><b>${esc(p.tax_id || "")}</b></div></div><div><span class="pcx-mini">สถานภาพ</span><div><b>${esc(mar)}</b>${p.marital === "married" ? ` · คู่สมรส${p.spouse_income === "no" ? "ไม่มี" : "มี"}เงินได้ ${esc(p.spouse_name || "")}` : ""}</div></div>
-        <div><span class="pcx-mini">บุตรรวม</span><div><b>${esc(p.children_total || "-")}</b></div></div><div><span class="pcx-mini">ที่อยู่</span><div class="small">${esc(Object.values(p.addr || {}).filter(Boolean).join(" "))}</div></div></div></div></div>
+        <div><span class="pcx-mini">เลขประจำตัวผู้เสียภาษี</span><div><b>${esc(fid(p.tax_id))}</b></div></div><div><span class="pcx-mini">โทรศัพท์</span><div><b>${esc(p.phone || "-")}</b></div></div>
+        <div><span class="pcx-mini">สถานภาพ</span><div><b>${esc(mar)}</b>${p.marital === "married" ? ` · คู่สมรส${p.spouse_income === "no" ? "ไม่มี" : "มี"}เงินได้ ${esc(p.spouse_name || "")}` : ""}</div></div>
+        <div><span class="pcx-mini">บุตรรวม</span><div><b>${esc(p.children_total || "-")}</b></div></div>
+        <div><span class="pcx-mini">ที่อยู่ตามทะเบียนบ้าน</span><div class="small">${esc(A.addrText(p.addr) || "-")}</div></div><div><span class="pcx-mini">ที่อยู่ปัจจุบัน</span><div class="small">${esc(cur)}</div></div></div></div></div>
       <div class="card" style="margin-top:14px"><div class="card-h"><div><div class="card-t">รายการลดหย่อน</div><div class="card-s">ประมาณ ${money(A.lyEstimate(p))} บาท (ไม่รวมส่วนตัว/ประกันสังคม/PVD) · คลิกไฟล์เพื่อเปิด (ลิงก์ใช้ได้ 1 ชม.)</div></div></div>
         <div class="card-b">${A.lyClaimed(p).map(line).join("") || `<div class="empty">ไม่ได้ใช้สิทธิ์รายการใด</div>`}</div></div>`;
   }
@@ -227,15 +237,16 @@ function settingsPage() {
     <div class="two"><div class="card"><div class="card-b" style="display:grid;gap:14px">
       <label class="fld"><span>ปีข้อมูล / ปีภาษีที่แจ้ง (พ.ศ.)</span><input class="inp" id="sCycle" type="number" value="${esc(st.cycle)}" ${dis}></label>
       <label class="fld"><span>กำหนดส่ง (หลังวันนี้ปิดรับอัตโนมัติ)</span><input class="inp" id="sDl" type="date" value="${esc(st.deadline || "")}" ${dis}></label>
+      <label class="fld"><span>วันที่มีผล — เปลี่ยนอัตราเงินสะสมกองทุนสำรองฯ (แสดงในฟอร์มและพิมพ์ในแบบ FM-020)</span><input class="inp" id="sEff" type="date" value="${esc(st.pvd_effective || "")}" ${dis}></label>
       <label class="fld"><span>ข้อความหมายเหตุหน้าแรก (AIA)</span><textarea class="inp" id="sAia" style="height:70px;padding:10px" ${dis}>${esc(st.aia_note)}</textarea></label>
       <label class="fld"><span>ช่องทางติดต่อ HR (แสดงเมื่อปิดรับ/มีปัญหา)</span><input class="inp" id="sCt" value="${esc(st.contact)}" ${dis}></label>
       <div class="fld"><span>เปิดรับแต่ละเรื่อง</span>${A.FORMS.map(f => `<label style="display:flex;gap:8px;align-items:center"><input type="checkbox" data-open="${f.key}" ${(st.closed || []).includes(f.key) ? "" : "checked"} ${dis}> ${esc(f.title)}</label>`).join("")}</div>
     </div></div>
     <div class="card"><div class="card-h"><div><div class="card-t">รายการ ล.ย.01 ที่เปิดให้กรอก</div><div class="card-s">วงเงินตามประกาศปีภาษี 2569 — ถ้ากรมสรรพากรยกเลิกรายการใด (เช่น Thai ESG หลังปี 2569) ให้ปิดที่นี่</div></div></div>
-      <div class="card-b">${A.LY_ITEMS.filter(x => x.kind !== "auto").map(x => `<label style="display:flex;gap:8px;align-items:flex-start;padding:4px 0"><input type="checkbox" data-ly="${x.key}" ${(st.ly_off || []).includes(x.key) ? "" : "checked"} ${dis}><span>${esc(x.label)} <span class="pcx-mini">${esc(x.cap)}</span></span></label>`).join("")}</div></div></div>
+      <div class="card-b">${A.LY_ITEMS.filter(A.LY_INPUT).map(x => `<label style="display:flex;gap:8px;align-items:flex-start;padding:4px 0"><input type="checkbox" data-ly="${x.key}" ${(st.ly_off || []).includes(x.key) ? "" : "checked"} ${dis}><span>${esc(x.label)} <span class="pcx-mini">${esc(x.cap)}</span></span></label>`).join("")}</div></div></div>
     ${W() ? `<div style="margin-top:16px;text-align:right"><button class="btn btn-p" id="sSave">บันทึก</button></div>` : ""}`);
   $("#sSave") && ($("#sSave").onclick = async () => {
-    const v = { cycle: +$("#sCycle").value, deadline: $("#sDl").value || null, aia_note: $("#sAia").value, contact: $("#sCt").value,
+    const v = { cycle: +$("#sCycle").value, deadline: $("#sDl").value || null, pvd_effective: $("#sEff").value || null, aia_note: $("#sAia").value, contact: $("#sCt").value,
       closed: [...document.querySelectorAll("[data-open]")].filter(c => !c.checked).map(c => c.dataset.open),
       ly_off: [...document.querySelectorAll("[data-ly]")].filter(c => !c.checked).map(c => c.dataset.ly) };
     try { S.B.settings = await rpc("af_settings_save", { p_settings: v }); toast("บันทึกแล้ว", "success"); await load(); }
@@ -257,13 +268,19 @@ function xls(name, aoa) {
 }
 // ล.ย.01 ฉบับล่าสุดต่อคน → แถวละคน คอลัมน์ละรายการ (ไว้คีย์ระบบเงินเดือน)
 function xlsLy() {
-  const xs = live().filter(x => x.form === "ly01"), items = A.LY_ITEMS.filter(x => x.kind !== "auto");
+  const xs = live().filter(x => x.form === "ly01"), items = A.LY_ITEMS.filter(A.LY_INPUT);
   if (!xs.length) return toast("ยังไม่มี ล.ย.01", "error");
-  xls(`ล.ย.01_${S.B.settings.cycle}.xlsx`, [["รหัส", "ชื่อ", "แผนก", "เลขผู้เสียภาษี", "สถานภาพ", "คู่สมรสมีเงินได้", "บุตรรวม", ...items.map(x => x.label), "รวมโดยประมาณ", "ไฟล์แนบ", "สถานะ", "ส่งเมื่อ"],
-    ...xs.map(x => { const p = x.payload, it = p.items || {};
-      return [x.emp_code, x.emp_name, x.department, p.tax_id || "", A.MARITAL.find(([k]) => k === p.marital)?.[1] || "", p.marital === "married" ? (p.spouse_income === "no" ? "ไม่มี" : "มี") : "", p.children_total || "",
-        ...items.map(i => i.kind === "auto-spouse" ? (p.marital === "married" && p.spouse_income === "no" ? 60000 : "") : i.kind === "parents" ? (it.parents || []).length * 30000 || "" : i.kind === "count" ? (+it[i.key] || "") : (+it[i.key] || "")),
-        A.lyEstimate(p), x.files, A.STATUS_TH[x.status] || x.status, tsTH(x.submitted_at)]; })]);
+  const pl = l => (l || []).map(q => `${q.name}${q.ref ? ` (${q.ref})` : ""} ${q.amount}`).join(" · ");
+  xls(`ล.ย.01_${S.B.settings.cycle}.xlsx`, [["รหัส", "ชื่อ", "แผนก", "เลขผู้เสียภาษี", "โทรศัพท์", "ที่อยู่ตามทะเบียนบ้าน", "ที่อยู่ปัจจุบัน", "สถานภาพ", "คู่สมรสมีเงินได้", "บุตรรวม",
+      ...items.map(x => x.label), "รวมโดยประมาณ", "รายละเอียด (บุตร · บิดามารดา · กรมธรรม์/กองทุน/ธนาคาร/ผู้รับบริจาค)", "ไฟล์แนบ", "สถานะ", "ส่งเมื่อ"],
+    ...xs.map(x => { const p = x.payload, it = p.items || {}, c = A.lyClaimed(p);
+      const det = [(p.children || []).length ? `บุตร: ${p.children.map(ch => `${ch.name} ${ch.dob} ${ch.id}`).join(" · ")}` : "",
+        (it.parents || []).length ? `บิดามารดา: ${it.parents.map(q => `${A.PARENT_SHORT[q.rel] || q.rel} ${q.name} ${q.id}`).join(" · ")}` : "",
+        ...Object.entries(p.lines || {}).map(([k, l]) => `${A.LY[k]?.label || k}: ${pl(l)}`)].filter(Boolean).join("\n");
+      return [x.emp_code, x.emp_name, x.department, p.tax_id || "", p.phone || "", A.addrText(p.addr), p.cur_mode === "other" ? A.addrText(p.cur_addr) : p.cur_mode === "same" ? "เหมือนทะเบียนบ้าน" : "",
+        A.MARITAL.find(([k]) => k === p.marital)?.[1] || "", p.marital === "married" ? (p.spouse_income === "no" ? "ไม่มี" : "มี") : "", p.children_total || "",
+        ...items.map(i => !c.includes(i.key) ? "" : i.kind === "count" ? +it[i.key] : A.lyAmount(p, i.key)),
+        A.lyEstimate(p), det, x.files, A.STATUS_TH[x.status] || x.status, tsTH(x.submitted_at)]; })]);
 }
 function xlsBen() {
   const xs = live().filter(x => x.form === "benef_co" || x.form === "pvd_benef" || x.form === "pvd_apply");

@@ -62,16 +62,24 @@ PERMS = [("page.annual", "page", "HR Self-Service · อัปเดตข้อ
 FORMS = ["benef_co", "ly01", "pvd_apply", "pvd_rate", "pvd_benef"]
 PVD_REQ = {"pvd_apply": "apply", "pvd_benef": "beneficiary", "pvd_rate": "rate"}
 POLICIES = ("PF1103", "PF4103", "PF6103", "PFM103", "PF2103")
-LY_KEYS = {"spouse", "child", "child2", "prenatal", "parents", "disabled", "life", "spouse_life", "health", "parent_health", "pension",
-           "rmf", "nsf", "thaiesg", "esgx_ltf", "home_loan", "solar", "social_ent", "art", "donate_edu", "donate", "donate_party"}
-LY_MAX = {"prenatal": 60000, "life": 100000, "spouse_life": 10000, "health": 25000, "parent_health": 15000, "pension": 200000,
-          "rmf": 500000, "nsf": 30000, "thaiesg": 300000, "esgx_ltf": 50000, "home_loan": 100000, "solar": 200000,
+# ล.ย.01 (เหมือน LY_ITEMS ใน js/annual-calc.js — user 2026-12-02): บุตร/บิดามารดาใส่รายคน + เลขบัตร · เบี้ยประกัน กองทุน ดอกเบี้ยบ้าน
+# และบริจาค ใส่ได้หลายรายการพร้อมยอด (lines) · ไม่มีค่าฝากครรภ์ · กอช. ใช้ไม่ได้ (ผู้ประกันตน ม.33)
+LY_LINES = {"life", "spouse_life", "health", "parent_health", "pension", "rmf", "thaiesg", "esgx_ltf", "home_loan",
+            "donate_edu", "donate", "donate_party"}
+LY_AMOUNT = {"solar", "social_ent", "art"}
+LY_COUNT = {"disabled"}
+LY_KEYS = LY_LINES | LY_AMOUNT | LY_COUNT | {"spouse", "children", "parents"}
+LY_MAX = {"life": 100000, "spouse_life": 10000, "health": 25000, "parent_health": 15000, "pension": 200000,
+          "rmf": 500000, "thaiesg": 300000, "esgx_ltf": 50000, "home_loan": 100000, "solar": 200000,
           "social_ent": 100000, "art": 100000, "donate_party": 10000}
-LY_COUNT = {"child", "child2", "disabled"}
+ADDR_KEYS = ("building", "room", "floor", "village", "no", "moo", "soi", "yaek", "road", "sub", "dist", "prov", "zip")
+PARENT_REL = {"f": "บิดา", "m": "มารดา", "sf": "บิดาคู่สมรส", "sm": "มารดาคู่สมรส"}
 TYPES = {"application/pdf": "pdf", "image/jpeg": "jpg", "image/png": "png"}
 MAX_FILE = 10 * 1024 * 1024
-DEFAULTS = {"cycle": 2570, "deadline": "2026-12-20", "closed": [], "ly_off": [],
-            "contact": "ฝ่ายทรัพยากรบุคคล", "aia_note": "ผู้รับผลประโยชน์ประกันชีวิตกลุ่ม AIA กรุณาติดต่อฝ่ายทรัพยากรบุคคล"}
+AIA_OLD = "ผู้รับผลประโยชน์ประกันชีวิตกลุ่ม AIA กรุณาติดต่อฝ่ายทรัพยากรบุคคล"
+DEFAULTS = {"cycle": 2570, "deadline": "2026-12-20", "closed": [], "ly_off": [], "pvd_effective": "2027-01-01",
+            "contact": "ฝ่ายทรัพยากรบุคคล",
+            "aia_note": "หากท่านต้องการเปลี่ยนแปลงผู้รับผลประโยชน์ประกันชีวิตกลุ่ม AIA กรุณาติดต่อฝ่ายทรัพยากรบุคคล"}
 _ready = False
 
 
@@ -151,6 +159,8 @@ def settings(r):
     v = _j(r.val("SELECT v FROM dbo.af_settings WHERE k = 'main'"))
     if isinstance(v, dict):
         out.update({k: v[k] for k in DEFAULTS if k in v})
+    if out.get("aia_note") == AIA_OLD:          # ข้อความเดิม → ข้อความใหม่ (user 2026-12-02 "หากท่านต้องการเปลี่ยนแปลง…")
+        out["aia_note"] = DEFAULTS["aia_note"]
     return out
 
 
@@ -240,6 +250,66 @@ def benef_check(bs):
     return out, None
 
 
+def child_allow(children, year_ce):
+    """เหมือน childAllow ใน js/annual-calc.js — คืนยอดลดหย่อนบุตรต่อคน (ตามลำดับที่ส่งมา)"""
+    xs = sorted([(c.get("dob"), i) for i, c in enumerate(children) if re.fullmatch(r"\d{4}-\d\d-\d\d", c.get("dob") or "")])
+    out = [0] * len(children)
+    for k, (dob, i) in enumerate(xs):
+        by = int(dob[:4])
+        age = year_ce - by
+        rate = 60000 if k > 0 and by >= 2018 else 30000
+        if 0 <= age <= 20 or (20 < age <= 25 and children[i].get("study")):
+            out[i] = rate
+    return out
+
+
+def _addr(a):
+    return {k: _s(v, 120) for k, v in (a or {}).items() if k in ADDR_KEYS and _s(v, 120)} if isinstance(a, dict) else {}
+
+
+def _addr_bad(a):
+    return not all(a.get(k) for k in ("no", "sub", "dist", "prov")) or not re.fullmatch(r"\d{5}", a.get("zip") or "")
+
+
+def _profile(r, e, code, subs):
+    """ค่าที่กรอกให้ล่วงหน้า (user 2026-12-02: คำนำหน้า · เลขผู้เสียภาษี · ที่อยู่ "เด้งมาเลย" แก้ได้)
+    ลำดับ: ล.ย.01 ที่พนักงานส่งเองล่าสุด → ทะเบียนภาษี (tax_people) → สัญญาจ้าง → employees (เบอร์โทร/เพศ)"""
+    out = {"title": None, "tax_id": None, "addr": None, "addr_text": None, "zip": None, "cur_mode": None, "cur_addr": None,
+           "phone": None, "src": None}
+    for s in subs:
+        if s["status"] == "cancelled":
+            continue
+        q = _j(s.get("payload")) or {}
+        if s["form"] == "ly01" and not out["src"]:
+            out.update({"tax_id": q.get("tax_id"), "addr": q.get("addr") or None, "cur_mode": q.get("cur_mode"),
+                        "cur_addr": q.get("cur_addr"), "phone": q.get("phone"), "src": "ly01"})
+        if q.get("title") and not out["title"]:
+            out["title"] = q["title"]
+    if _has(r, "tax_people"):
+        t = r.rows(None, "SELECT TOP 1 title, tax_id, address, zip FROM dbo.tax_people WHERE emp_code = ?", code)
+        if t:
+            t = t[0]
+            out["title"] = out["title"] or _s(t.get("title"), 30)
+            out["tax_id"] = out["tax_id"] or (t["tax_id"] if valid_thai_id(t.get("tax_id")) else None)
+            if not out["addr"] and _s(t.get("address")):
+                out.update({"addr_text": _s(t["address"], 400), "zip": _s(t.get("zip"), 5), "src": out["src"] or "tax"})
+    if _has(r, "emp_contracts") and (not out["title"] or not out["tax_id"] or not (out["addr"] or out["addr_text"])):
+        c = r.rows(None, """SELECT TOP 1 title_th, address, id_card FROM dbo.emp_contracts WHERE UPPER(LTRIM(RTRIM(emp_code))) = ?
+                            AND status <> N'cancelled' ORDER BY created_at DESC""", code) if _has(r, "emp_contracts", "emp_code") else []
+        if c:
+            c = c[0]
+            out["title"] = out["title"] or _s(c.get("title_th"), 30)
+            out["tax_id"] = out["tax_id"] or (c["id_card"] if valid_thai_id(c.get("id_card")) else None)
+            if not (out["addr"] or out["addr_text"]) and _s(c.get("address")):
+                out.update({"addr_text": _s(c["address"], 400), "src": out["src"] or "contract"})
+    if not out["phone"]:
+        ph = re.sub(r"\D", "", str(e.get("phone") or ""))
+        out["phone"] = ph if re.fullmatch(r"0\d{8,9}", ph) else None
+    if not out["title"] and (e.get("gender") or "").lower() == "male":
+        out["title"] = "นาย"
+    return out
+
+
 def _sig(p):
     s = p.get("signature") or ""
     if not re.fullmatch(r"data:image/png;base64,[A-Za-z0-9+/=]+", s) or len(s) > 300_000:
@@ -291,7 +361,7 @@ def _my(r, e):
             status = "cancelled"
         p = _j(s.get("payload")) or {}
         if s["form"] == "ly01":
-            p["tax_id_masked"] = _mask(p.pop("tax_id", ""))
+            p["tax_id_masked"] = _mask(p.get("tax_id", ""))
         out.append({"id": s["id"], "form": s["form"], "status": status, "hr_note": f.get("hr_note") if f else s.get("hr_note"),
                     "submitted_at": str(s["submitted_at"]), "payload": p,
                     "files": [x for x in files if x["sub_id"] == s["id"]]})
@@ -299,7 +369,8 @@ def _my(r, e):
             "last": (e.get("lastname_th") or "").strip(), "department": _dept(e), "position": e.get("position"),
             "join_date": str(e["join_date"])[:10] if e.get("join_date") else None, "today": _bkk_today(),
             "pvd": _pvd(r, code), "subs": out, "pending_files": [x for x in files if not x["sub_id"]],
-            "settings": {k: st[k] for k in ("cycle", "deadline", "contact", "aia_note", "ly_off")},
+            "profile": _profile(r, e, code, subs),
+            "settings": {k: st[k] for k in ("cycle", "deadline", "contact", "aia_note", "ly_off", "pvd_effective")},
             "open": {f: _open(st, f) for f in FORMS}}
 
 
@@ -437,6 +508,8 @@ def af_my_submit(r, p_token=None, p_form=None, p_payload=None):
             if form == "pvd_rate" and cur is not None and round(cur * 100) == int(rate):
                 return {"blocked": f"อัตราเดิมของท่านคือ {int(rate)}% อยู่แล้ว"}
             fund_payload["rate"] = int(rate)
+            if form == "pvd_rate" and st.get("pvd_effective"):     # วันที่มีผล (user 2026-12-02: 1 ม.ค. 2027) — พิมพ์ในแบบ FM-020
+                fund_payload["effective"] = st["pvd_effective"]
         if form == "pvd_apply":
             if p.get("policy") not in POLICIES:
                 return {"blocked": "กรุณาเลือกนโยบายการลงทุน"}
@@ -455,30 +528,74 @@ def af_my_submit(r, p_token=None, p_form=None, p_payload=None):
         want = _ids(r, code)[0]
         if want and want.isdigit() and tid[-5:] != want:
             return {"blocked": "เลขประจำตัวผู้เสียภาษีไม่ตรงกับเลข 5 ตัวท้ายที่ใช้เข้าระบบ"}
+        phone = re.sub(r"\D", "", str(p.get("phone") or ""))
+        if not re.fullmatch(r"0\d{8,9}", phone):
+            return {"blocked": "กรุณาใส่เบอร์โทรศัพท์มือถือ (10 หลัก)"}
+        addr, cur_mode = _addr(p.get("addr")), p.get("cur_mode")
+        if _addr_bad(addr):
+            return {"blocked": "ที่อยู่ตามทะเบียนบ้านไม่ครบ (เลขที่ ตำบล อำเภอ จังหวัด รหัสไปรษณีย์)"}
+        if cur_mode not in ("same", "other"):
+            return {"blocked": "กรุณาระบุที่อยู่ปัจจุบัน"}
+        cur = _addr(p.get("cur_addr")) if cur_mode == "other" else {}
+        if cur_mode == "other" and _addr_bad(cur):
+            return {"blocked": "ที่อยู่ปัจจุบันไม่ครบ (เลขที่ ตำบล อำเภอ จังหวัด รหัสไปรษณีย์)"}
         if p.get("marital") not in ("single", "married", "widowed"):
             return {"blocked": "กรุณาเลือกสถานภาพ"}
         married_noinc = p.get("marital") == "married" and p.get("spouse_income") == "no"
-        items, raw = {}, p.get("items") or {}
+        items, lines, raw, rl = {}, {}, p.get("items") or {}, p.get("lines") if isinstance(p.get("lines"), dict) else {}
         for k, v in raw.items():
-            if k not in LY_KEYS or k == "spouse":
+            if k not in LY_KEYS or k in ("spouse", "children"):
                 continue
             if k == "parents":
-                v = [x for x in (v or []) if x in ("f", "m", "sf", "sm")]
-                if any(x in ("sf", "sm") for x in v) and not married_noinc:
-                    return {"blocked": "บิดามารดาของคู่สมรสใช้ได้เฉพาะคู่สมรสที่ไม่มีเงินได้"}
-                if v:
-                    items[k] = v
+                out, seen = [], set()
+                for x in (v or [])[:4]:
+                    x = x if isinstance(x, dict) else {}
+                    rel, nm, pid = x.get("rel"), _s(x.get("name"), 200), re.sub(r"\D", "", str(x.get("id") or ""))
+                    if rel not in PARENT_REL or rel in seen:
+                        return {"blocked": "บิดามารดา: ระบุให้ถูกต้องและไม่ซ้ำกัน"}
+                    seen.add(rel)
+                    if rel in ("sf", "sm") and not married_noinc:
+                        return {"blocked": "บิดามารดาของคู่สมรสใช้ได้เฉพาะคู่สมรสที่ไม่มีเงินได้"}
+                    if not nm or not valid_thai_id(pid):
+                        return {"blocked": f"{PARENT_REL[rel]}: กรอกชื่อและเลขบัตรประชาชน 13 หลักให้ถูกต้อง"}
+                    out.append({"rel": rel, "name": nm, "id": pid})
+                if out:
+                    items[k] = out
+                continue
+            if k in LY_LINES:
+                rows = []
+                for x in (rl.get(k) or [])[:20]:
+                    x = x if isinstance(x, dict) else {}
+                    nm, amt = _s(x.get("name"), 200), _num(x.get("amount"))
+                    if not nm or amt <= 0:
+                        return {"blocked": f"กรอกชื่อและจำนวนเงินให้ครบทุกรายการ ({k})"}
+                    rows.append({"name": nm, "ref": _s(x.get("ref"), 60), "amount": round(amt, 2)})
+                tot = round(sum(x["amount"] for x in rows), 2)
+                if tot <= 0:
+                    continue
+                if k in LY_MAX and tot > LY_MAX[k]:
+                    return {"blocked": f"ยอดรวมเกินวงเงิน ({k})"}
+                items[k], lines[k] = tot, rows
                 continue
             n = _num(v)
             if n < 0 or (k in LY_COUNT and (n != int(n) or n > 20)) or (k in LY_MAX and n > LY_MAX[k]):
                 return {"blocked": f"จำนวนไม่ถูกต้อง ({k})"}
             if n > 0:
                 items[k] = int(n) if k in LY_COUNT else round(n, 2)
+        kids = []
+        for x in (p.get("children") or [])[:20]:
+            x = x if isinstance(x, dict) else {}
+            nm, dob, cid = _s(x.get("name"), 200), _s(x.get("dob"), 10) or "", re.sub(r"\D", "", str(x.get("id") or ""))
+            if not nm or not re.fullmatch(r"\d{4}-\d\d-\d\d", dob) or not valid_thai_id(cid):
+                return {"blocked": "บุตร: กรอกชื่อ วันเกิด และเลขบัตรประชาชน 13 หลักให้ถูกต้องทุกคน"}
+            kids.append({"name": nm, "dob": dob, "id": cid, "study": bool(x.get("study"))})
         if items.get("spouse_life") and not married_noinc:
             return {"blocked": "เบี้ยประกันชีวิตคู่สมรสใช้ได้เฉพาะคู่สมรสที่ไม่มีเงินได้"}
         if items.get("life", 0) + items.get("health", 0) > 100000:
             return {"blocked": "เบี้ยประกันชีวิต + สุขภาพตนเอง รวมไม่เกิน 100,000"}
-        claimed = [k for k in items if k not in (st.get("ly_off") or [])] + (["spouse"] if married_noinc and "spouse" not in (st.get("ly_off") or []) else [])
+        off = st.get("ly_off") or []
+        claimed = [k for k in items if k not in off] + (["spouse"] if married_noinc and "spouse" not in off else []) \
+            + (["children"] if sum(child_allow(kids, st["cycle"] - 543)) > 0 and "children" not in off else [])
         fmap = p.get("files") if isinstance(p.get("files"), dict) else {}
         fids = sorted({int(x) for k in claimed for x in (fmap.get(k) or []) if str(x).isdigit()})
         own = {x["id"]: x for x in r.rows(None, f"""SELECT id, item, sub_id FROM dbo.af_files WHERE emp_code = ? AND cycle = ?
@@ -486,13 +603,10 @@ def af_my_submit(r, p_token=None, p_form=None, p_payload=None):
         for k in claimed:
             if not [x for x in (fmap.get(k) or []) if str(x).isdigit() and int(x) in own]:
                 return {"blocked": f"กรุณาแนบหลักฐาน ({k})"}
-        data.update({"tax_year": st["cycle"], "tax_id": tid, "marital": p.get("marital"),
-                     "marriage": _s(p.get("marriage"), 30), "spouse_income": _s(p.get("spouse_income"), 5),
-                     "spouse_name": _s(p.get("spouse_name"), 200), "children_total": _s(p.get("children_total"), 3),
-                     "addr": {k: _s(v, 120) for k, v in (p.get("addr") or {}).items() if k in
-                              ("building", "room", "floor", "village", "no", "moo", "soi", "yaek", "road", "sub", "dist", "prov", "zip")},
-                     "items": items, "sellers": {k: _s(v, 200) for k, v in (p.get("sellers") or {}).items() if k in items},
-                     "donate_spec": _s(p.get("donate_spec"), 300),
+        data.update({"tax_year": st["cycle"], "tax_id": tid, "phone": phone, "addr": addr, "cur_mode": cur_mode, "cur_addr": cur,
+                     "marital": p.get("marital"), "marriage": _s(p.get("marriage"), 30), "spouse_income": _s(p.get("spouse_income"), 5),
+                     "spouse_name": _s(p.get("spouse_name"), 200), "children": kids, "children_total": str(len(kids)) if kids else "",
+                     "items": items, "lines": lines,
                      "files": {k: [x for x in (fmap.get(k) or []) if str(x).isdigit() and int(x) in own] for k in claimed}})
     # ส่งใหม่ = ฉบับล่าสุดมีผล · ฉบับเดิมกลายเป็นยกเลิก (คำขอ PVD เดิมที่ยังไม่ถึงกรรมการก็ยกเลิกด้วย)
     for x in prev:
@@ -619,6 +733,11 @@ def af_settings_save(r, p_settings):
         st["closed"] = [f for f in v["closed"] or [] if f in FORMS]
     if "ly_off" in v:
         st["ly_off"] = [k for k in v["ly_off"] or [] if k in LY_KEYS]
+    if "pvd_effective" in v:
+        d = _s(v["pvd_effective"], 10)
+        if d and not re.fullmatch(r"\d{4}-\d\d-\d\d", d):
+            raise E("วันที่มีผลไม่ถูกต้อง")
+        st["pvd_effective"] = d
     for k in ("contact", "aia_note"):
         if k in v:
             st[k] = _s(v[k], 500) or DEFAULTS[k]

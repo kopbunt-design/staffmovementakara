@@ -1,8 +1,8 @@
 // ===== HR Self-Service — แบบพิมพ์ A4: AKR-OHR-FM-028 (ผู้รับผลประโยชน์สวัสดิการบริษัท) และ ล.ย.01 =====
 // ใช้ร่วมกันระหว่างหน้าพนักงาน (connect/me.js) และหน้า HR (connect/hr.js) · ห้าม import js/app.js
 // FM-028: ข้อความ/การจัดวางตามไฟล์ "AKR-OHR-FM-028 - แต่งตั้งผู้รับผลประโยชน์กรณีเสียชีวิต 6.pdf" (Rev. 00, 25-Feb-2026)
-// ล.ย.01: ช่องตามแบบกรมสรรพากร (loryor01_290362) + รายการลดหย่อนที่เพิ่มหลังปี 2562 (LY_ITEMS ใน js/annual-calc.js)
-import { LY_ITEMS, LY_GROUPS, MARITAL, MARRIAGE, PARENTS, thDate } from "../js/annual-calc.js";
+// ล.ย.01: ข้อมูลตามแบบกรมสรรพากร (loryor01) — แสดงเฉพาะที่พนักงานกรอก จัดสองคอลัมน์สมมาตร (user 2026-12-02: "ฟอร์มยังแปลกๆ")
+import { LY, LY_ITEMS, LY_GROUPS, LINE_COLS, MARITAL, MARRIAGE, PARENT_SHORT, childAllow, lyClaimed, lyAmount, lyEstimate, lyYearCE, addrText, thDate } from "../js/annual-calc.js";
 
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const f = (v, w, cls = "") => `<span class="f ${cls}" style="min-width:${w}">${esc(v) || "&nbsp;"}</span>`;
@@ -50,53 +50,63 @@ export function fm028(sub) {
 const idBoxes = id => { const d = String(id || "").replace(/\D/g, "").padEnd(13, " ").split("");
   const g = [1, 4, 5, 2, 1]; let i = 0;
   return `<span class="idb">${g.map(n => `<span class="idg">${d.slice(i, i += n).map(c => `<i>${c.trim() ? esc(c) : ""}</i>`).join("")}</span>`).join("<b>-</b>")}</span>`; };
+const fmtId = v => { const d = String(v || "").replace(/\D/g, ""); return d.length === 13 ? `${d[0]}-${d.slice(1, 5)}-${d.slice(5, 10)}-${d.slice(10, 12)}-${d[12]}` : d; };
+const fmtPhone = v => { const d = String(v || "").replace(/\D/g, ""); return d.length === 10 ? `${d.slice(0, 3)}-${d.slice(3, 6)}-${d.slice(6)}` : d; };
+const kv = (k, v) => `<div class="kv"><span>${k}</span><b>${v || "-"}</b></div>`;
 export function ly01(sub, files = []) {
-  const p = sub.payload || {}, it = p.items || {}, a = p.addr || {}, logo = `${location.origin}/assets/logo.png`;
-  const [first, ...rest] = String(sub.emp_name || "").trim().split(/\s+/);
-  const amt = (k, v) => `<td class="amt">${v ? esc(v) : ""}</td>`;
-  const rowsOf = g => LY_ITEMS.filter(x => x.g === g && x.kind !== "auto").map(x => {
-    const v = it[x.key];
-    let val = "";
-    if (x.kind === "auto-spouse") val = p.marital === "married" && p.spouse_income === "no" ? money(60000) : "";
-    else if (x.kind === "parents") val = (v || []).length ? `${v.length} คน · ${money(v.length * 30000)}` : "";
-    else if (x.kind === "count") val = +v ? `${v} คน · ${money(+v * x.per)}` : "";
-    else val = +v ? money(v) : "";
-    let extra = "";
-    if (x.kind === "parents") extra = `<div class="sub">${PARENTS.map(([k, l]) => `${bx((v || []).includes(k))} ${l}`).join("&nbsp;&nbsp; ")}</div>`;
-    if (x.seller && +v) extra = `<div class="sub">ชื่อผู้ขายหน่วยลงทุน ${f(p.sellers?.[x.key], "60mm", "l")}</div>`;
-    if (x.spec && +v) extra = `<div class="sub">ระบุ ${f(p.donate_spec, "80mm", "l")}</div>`;
-    return `<tr><td>${esc(x.label)} <span class="cap">(${esc(x.cap)})</span>${extra}</td>${amt(x.key, val)}</tr>`;
-  }).join("");
-  const nFiles = files.length ? `<div class="att"><b>เอกสารแนบ ${files.length} ไฟล์:</b> ${LY_ITEMS.filter(x => files.some(y => y.item === x.key))
-    .map(x => `${esc(x.label)} (${files.filter(y => y.item === x.key).length})`).join(" · ")}</div>` : "";
+  const p = sub.payload || {}, it = p.items || {}, logo = `${location.origin}/assets/logo.png`;
+  const claimed = lyClaimed(p), total = lyEstimate(p);
+  const mar = MARITAL.find(([k]) => k === p.marital)?.[1] || "";
+  const marTxt = p.marital === "married" ? `${mar} · ${MARRIAGE.find(([k]) => k === p.marriage)?.[1] || ""}` : mar;
+  const cur = p.cur_mode === "other" ? addrText(p.cur_addr) : p.cur_mode === "same" ? "เหมือนที่อยู่ตามทะเบียนบ้าน" : "";
+  const nf = k => files.filter(y => y.item === k).length;
+  // รายละเอียดใต้แต่ละรายการ (เฉพาะที่กรอก)
+  const detail = k => {
+    const x = LY[k];
+    if (x.kind === "children") { const c = childAllow(p.children, lyYearCE(p));
+      return `<table class="dt"><tr><th>ลำดับ</th><th>ชื่อ-นามสกุล</th><th>วันเกิด</th><th>เลขประจำตัวประชาชน</th><th class="n">ลดหย่อน</th></tr>${(p.children || []).map((ch, i) => `<tr>
+        <td class="c">${c.rows[i].order || ""}</td><td>${esc(ch.name)}${ch.study ? " <i>(กำลังศึกษา)</i>" : ""}</td><td>${esc(thDate(ch.dob))}</td><td class="mono">${esc(fmtId(ch.id))}</td>
+        <td class="n">${c.rows[i].amount ? money(c.rows[i].amount) : "—"}</td></tr>`).join("")}</table>`; }
+    if (x.kind === "parents") return `<table class="dt"><tr><th>ความสัมพันธ์</th><th>ชื่อ-นามสกุล</th><th>เลขประจำตัวประชาชน</th><th class="n">ลดหย่อน</th></tr>${(it.parents || []).map(q => `<tr>
+        <td>${esc(PARENT_SHORT[q.rel] || q.rel || "")}</td><td>${esc(q.name || "")}</td><td class="mono">${esc(fmtId(q.id))}</td><td class="n">${money(30000)}</td></tr>`).join("")}</table>`;
+    if (x.kind === "lines") { const cols = LINE_COLS[x.cols];
+      return `<table class="dt"><tr>${cols.map(([, l]) => `<th>${l}</th>`).join("")}<th class="n">จำนวนเงิน</th></tr>${(p.lines?.[k] || []).map(q => `<tr>
+        ${cols.map(([c]) => `<td>${esc(q[c] || "")}</td>`).join("")}<td class="n">${money(q.amount)}</td></tr>`).join("")}</table>`; }
+    if (x.kind === "auto-spouse") return p.spouse_name ? `<div class="dn">คู่สมรส: ${esc(p.spouse_name)}</div>` : "";
+    if (x.kind === "count") return `<div class="dn">${esc(it[k])} คน</div>`;
+    return "";
+  };
+  const sumAmt = k => { const x = LY[k];
+    if (x.kind === "lines") { const paid = +it[k] || 0, a = lyAmount(p, k); return k === "donate_edu" ? `${money(paid)}<small>หักได้ 2 เท่า = ${money(a)}</small>` : a < paid ? `${money(a)}<small>จ่าย ${money(paid)} · ใช้ได้ตามวงเงิน</small>` : money(a); }
+    return money(lyAmount(p, k)); };
+  let n = 0;
+  const rows = LY_GROUPS.map(g => { const ks = claimed.filter(k => LY[k].g === g.key); if (!ks.length) return "";
+    return `<tr class="g"><td colspan="3">${esc(g.title)}</td></tr>` + ks.map(k => `<tr class="it"><td class="no">${++n}</td>
+      <td><div class="lb">${esc(LY[k].label)}</div>${detail(k)}${nf(k) ? `<div class="fl">📎 แนบหลักฐาน ${nf(k)} ไฟล์</div>` : ""}</td><td class="n amt">${sumAmt(k)}</td></tr>`).join(""); }).join("");
   return `<section class="page ly">
-    <div class="ly-h"><img src="${logo}" alt=""><div><h1>แบบแจ้งรายการเพื่อการหักลดหย่อน</h1><div class="ly-y">ปีภาษี ${esc(p.tax_year || "")}</div></div><div class="ly-code">ล.ย.01</div></div>
-    <p class="r">วัน/เดือน/ปี ที่แจ้งรายการ ${f(thDate(sub.submitted_at), "40mm")}</p>
-    <div class="ly-box">ชื่อหน่วยงานผู้มีหน้าที่หักภาษี ณ ที่จ่าย ${f(COMPANY, "110mm", "l")}</div>
-    <div class="ly-box">
-      <p>เลขประจำตัวผู้เสียภาษีอากร ${idBoxes(p.tax_id)} &nbsp; รหัสพนักงาน ${f(sub.emp_code, "28mm")}</p>
-      <p>ผู้มีเงินได้ชื่อ ${f(first, "62mm", "l")} ชื่อสกุล ${f(rest.join(" "), "62mm", "l")}</p>
-      <p>ที่อยู่ : อาคาร ${f(a.building, "34mm")} ห้องเลขที่ ${f(a.room, "14mm")} ชั้นที่ ${f(a.floor, "10mm")} หมู่บ้าน ${f(a.village, "40mm")}</p>
-      <p>เลขที่ ${f(a.no, "18mm")} หมู่ที่ ${f(a.moo, "10mm")} ตรอก/ซอย ${f(a.soi, "28mm")} แยก ${f(a.yaek, "16mm")} ถนน ${f(a.road, "36mm")}</p>
-      <p>ตำบล/แขวง ${f(a.sub, "38mm")} อำเภอ/เขต ${f(a.dist, "38mm")} จังหวัด ${f(a.prov, "34mm")}</p>
-      <p>รหัสไปรษณีย์ ${f(a.zip, "20mm")}</p>
+    <header class="ly-h"><img src="${logo}" alt=""><div class="ly-ht"><h1>แบบแจ้งรายการเพื่อการหักลดหย่อน</h1><div>ปีภาษี ${esc(p.tax_year || "")} · ${esc(COMPANY)}</div></div><div class="ly-code">ล.ย.01</div></header>
+    <div class="ly-meta"><span>วันที่แจ้งรายการ <b>${esc(thDate(sub.submitted_at))}</b></span><span>รหัสพนักงาน <b>${esc(sub.emp_code)}</b></span>${sub.department ? `<span>${esc(sub.department)}</span>` : ""}</div>
+    <h2 class="ly-s">ข้อมูลผู้มีเงินได้</h2>
+    <div class="ly-2">
+      <div class="ly-c k2">${kv("ชื่อ-นามสกุล", esc(sub.emp_name))}${kv("โทรศัพท์มือถือ", esc(fmtPhone(p.phone)))}
+        <div class="kv w"><span>เลขประจำตัวผู้เสียภาษีอากร</span>${idBoxes(p.tax_id)}</div></div>
+      <div class="ly-c k2"><div class="kv w"><span>สถานภาพ</span><b>${esc(marTxt) || "-"}</b></div>
+        ${p.marital === "married" ? kv("คู่สมรส", `${esc(p.spouse_name || "-")} · ${p.spouse_income === "no" ? "ไม่มีเงินได้" : "มีเงินได้"}`) : kv("คู่สมรส", "-")}
+        ${kv("จำนวนบุตรรวม", p.children_total ? `${esc(p.children_total)} คน` : "-")}</div>
     </div>
-    <div class="ly-box two">
-      <div><b>1. สถานภาพ</b><br>${MARITAL.map(([k, l]) => `${bx(p.marital === k)} ${l}`).join("&nbsp;&nbsp; ")}
-        <br><b>2. สถานะการมีเงินได้ของคู่สมรส</b> ${bx(p.spouse_income === "yes")} มีเงินได้ ${bx(p.spouse_income === "no")} ไม่มีเงินได้
-        ${p.spouse_name ? `<br>ชื่อคู่สมรส ${f(p.spouse_name, "60mm", "l")}` : ""}</div>
-      <div><b>สถานภาพการสมรส</b><br>${MARRIAGE.map(([k, l]) => `${bx(p.marriage === k)} ${l}`).join("<br>")}</div>
+    <div class="ly-2 mt">
+      <div class="ly-c"><div class="ah">ที่อยู่ตามทะเบียนบ้าน</div><div class="at">${esc(addrText(p.addr)) || "-"}</div></div>
+      <div class="ly-c"><div class="ah">ที่อยู่ปัจจุบัน (ที่ติดต่อได้)</div><div class="at">${esc(cur) || "-"}</div></div>
     </div>
-    <p class="mt">3. จำนวนบุตรรวม ${f(p.children_total, "14mm")} คน</p>
-    <table class="ly-t"><thead><tr><th>รายการลดหย่อน</th><th class="amt">จำนวน (บาท)</th></tr></thead>
-      ${LY_GROUPS.map(g => `<tbody><tr class="g"><td colspan="2">${esc(g.title)}</td></tr>${rowsOf(g.key)}</tbody>`).join("")}
-      <tbody><tr><td>เงินสมทบกองทุนประกันสังคม / เงินสะสมกองทุนสำรองเลี้ยงชีพ <span class="cap">(บริษัทหักให้ตามจริงจากเงินเดือน)</span></td><td class="amt">ตามจริง</td></tr></tbody>
-    </table>
-    ${nFiles}
-    <p class="c mt2">ขอรับรองว่ารายการที่แสดงไว้เป็นความจริงทุกประการ</p>
-    <div class="sigs one">${sign("ผู้มีเงินได้", sub.emp_name, sigOk(p.signature), thDate(sub.submitted_at))}</div>
-    <div class="ly-n">หมายเหตุ : (1) ปีภาษี หมายถึง เดือนมกราคม – ธันวาคม (2) กรณีหักค่าลดหย่อนต้องมีการจ่ายจริงในปีที่แจ้งรายการ และต้องแนบสำเนาหลักฐานแสดงสิทธิในการหักลดหย่อน
-      (3) ให้แจ้งรายการเพื่อการหักลดหย่อนก่อนถูกหักภาษี และทุกครั้งที่มีการเปลี่ยนแปลงรายการข้างต้น</div>
+    <h2 class="ly-s">รายการลดหย่อนที่แจ้ง</h2>
+    ${claimed.length ? `<table class="ly-t"><colgroup><col style="width:9mm"><col><col style="width:38mm"></colgroup>
+      <thead><tr><th>#</th><th>รายการ / รายละเอียด</th><th class="n">ลดหย่อน (บาท)</th></tr></thead><tbody>${rows}</tbody>
+      <tfoot><tr><td></td><td>รวมค่าลดหย่อนที่แจ้ง (โดยประมาณ)</td><td class="n">${money(total)}</td></tr></tfoot></table>`
+      : `<div class="ly-none">ไม่ได้แจ้งใช้สิทธิ์รายการลดหย่อนเพิ่มเติม</div>`}
+    <p class="ly-auto">ค่าลดหย่อนส่วนตัว 60,000 บาท · เงินสมทบประกันสังคม · เงินสะสมกองทุนสำรองเลี้ยงชีพ — บริษัทหักให้ตามจริงจากเงินเดือน ไม่ต้องแจ้ง</p>
+    <div class="ly-sign"><p>ขอรับรองว่ารายการที่แสดงไว้เป็นความจริงทุกประการ และหลักฐานที่แนบเป็นของจริง</p>${sign("ผู้มีเงินได้", sub.emp_name, sigOk(p.signature), thDate(sub.submitted_at))}</div>
+    <div class="ly-n">หมายเหตุ : (1) ปีภาษี หมายถึง มกราคม – ธันวาคม (2) ค่าลดหย่อนต้องจ่ายจริงในปีภาษีที่แจ้ง และต้องมีหลักฐานแสดงสิทธิ (3) แจ้งก่อนถูกหักภาษี และทุกครั้งที่มีการเปลี่ยนแปลง
+      (4) ยอดรวมเป็นยอดโดยประมาณ — ไม่รวมเพดานร้อยละของเงินได้ (เช่น RMF 30% · เงินบริจาค 10%) ซึ่ง HR คำนวณจากเงินเดือนจริง</div>
     ${sub.id ? `<div class="ref">ส่งออนไลน์ผ่าน Akara HR Self-Service · #${sub.id}</div>` : ""}
   </section>`;
 }
@@ -121,17 +131,33 @@ body{font-family:'Sarabun',sans-serif;color:#000;background:#e9e9e9}
 .sg-d{color:#0b2e8a;font-weight:600}.sg-n{text-align:center}
 .foot{position:absolute;left:18mm;right:18mm;bottom:9mm;display:flex;justify-content:space-between;font-size:10.5px;color:#333}
 .ref{position:absolute;left:18mm;bottom:4.5mm;font-size:8.5px;color:#888}
-.ly{font-size:12px;line-height:1.55;padding-top:10mm}
-.ly-h{display:flex;align-items:center;gap:5mm;border-bottom:2px solid #000;padding-bottom:2mm}.ly-h img{height:11mm}
-.ly-h h1{font-size:17px}.ly-y{font-size:12px}.ly-code{margin-left:auto;font-size:22px;font-weight:700}
-.ly-box{border:1px solid #000;padding:2mm 3mm;margin-top:2mm}.ly-box.two{display:grid;grid-template-columns:1fr 1fr;gap:4mm}
-.idb{display:inline-flex;align-items:center;vertical-align:middle}.idb b{margin:0 1mm}.idg{display:inline-flex}
-.idb i{width:5mm;height:5.6mm;border:1px solid #000;border-left:none;font-style:normal;text-align:center;line-height:5.4mm;color:#0b2e8a;font-weight:700}
+.ly{font-size:12px;line-height:1.5;padding:11mm 15mm 14mm}
+.ly-h{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:5mm;padding-bottom:3mm;border-bottom:2.5px solid #1D2B4F}
+.ly-h img{height:12mm}.ly-ht h1{font-size:18px;color:#1D2B4F;line-height:1.25}.ly-ht div{font-size:11.5px;color:#444}
+.ly-code{font-size:20px;font-weight:700;color:#fff;background:#1D2B4F;border-radius:2mm;padding:1.5mm 4mm}
+.ly-meta{display:flex;gap:6mm;justify-content:space-between;font-size:11px;color:#444;margin:2mm 0 1mm}.ly-meta b{color:#000}
+.ly-s{font-size:12.5px;color:#1D2B4F;margin:4mm 0 1.5mm;padding-left:2mm;border-left:3px solid #C9A13B;line-height:1.3}
+.ly-2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:3mm}.ly-2.mt{margin-top:3mm}
+.ly-c{border:1px solid #9AA3B8;border-radius:1.5mm;padding:2mm 3mm;display:grid;gap:1.2mm;align-content:start}
+.kv>span{display:block;color:#555;font-size:10.5px;line-height:1.3}.kv>b{display:block;color:#0b2e8a;font-weight:600}.kv .idb{margin-top:.5mm}
+.ly-c.k2{grid-template-columns:1fr 1fr;column-gap:3mm}.ly-c.k2 .w{grid-column:1/-1}
+.ah{font-size:11px;color:#555}.at{color:#0b2e8a;font-weight:600;min-height:9mm}
+.idb{display:inline-flex;align-items:center}.idb b{margin:0 .6mm}.idg{display:inline-flex}
+.idb i{width:4.4mm;height:5.2mm;border:1px solid #000;border-left:none;font-style:normal;text-align:center;line-height:5mm;color:#0b2e8a;font-weight:700;font-size:11px}
 .idg i:first-child{border-left:1px solid #000}
-.ly-t{width:100%;border-collapse:collapse;margin-top:2mm}.ly-t th,.ly-t td{border:1px solid #000;padding:1mm 2mm;vertical-align:top}
-.ly-t th{background:#f0f0f0}.ly-t .amt{width:38mm;text-align:right;color:#0b2e8a;font-weight:600;white-space:nowrap}
-.ly-t tr.g td{background:#f6f6f6;font-weight:700}.cap{font-size:10.5px;color:#444;font-style:italic}.sub{font-size:11px;margin-top:1mm}
-.att{margin-top:2mm;font-size:11px}.ly-n{margin-top:4mm;font-size:9.5px;color:#333}
+.ly-t{width:100%;border-collapse:collapse}.ly-t th,.ly-t td{border:1px solid #9AA3B8;padding:1.4mm 2.2mm;vertical-align:top}
+.ly-t thead th{background:#1D2B4F;color:#fff;font-weight:600;text-align:left}.ly-t .n{text-align:right;white-space:nowrap}
+.ly-t tr.g td{background:#EEF1F7;font-weight:700;color:#1D2B4F;padding:1mm 2.2mm}
+.ly-t .no{text-align:center;color:#555}.ly-t .lb{font-weight:600}.ly-t .amt{color:#0b2e8a;font-weight:700}
+.ly-t .amt small{display:block;font-size:9.5px;color:#555;font-weight:400}
+.ly-t tfoot td{background:#F6F2E4;font-weight:700;border-top:2px solid #1D2B4F}.ly-t tfoot .n{color:#0b2e8a;font-size:13px}
+.dt{width:100%;border-collapse:collapse;margin-top:1.2mm;font-size:10.5px}.dt th,.dt td{border:0;border-bottom:1px solid #E1E5EE;padding:.6mm 1.5mm;text-align:left}
+.dt th{color:#666;font-weight:600;background:none}.dt .n{text-align:right}.dt .c{text-align:center}.dt .mono{font-variant-numeric:tabular-nums;white-space:nowrap}
+.dn{font-size:10.5px;color:#444;margin-top:.6mm}.fl{font-size:10px;color:#555;margin-top:1mm}
+.ly-none{border:1px dashed #9AA3B8;border-radius:1.5mm;padding:4mm;text-align:center;color:#555}
+.ly-auto{font-size:10px;color:#555;margin-top:1.5mm}
+.ly-sign{margin-top:6mm;display:grid;justify-items:center;gap:2mm;page-break-inside:avoid}.ly-sign p{font-weight:600}
+.ly-n{margin-top:5mm;font-size:9px;color:#555;border-top:1px solid #ccc;padding-top:1.5mm}
 @media print{body{background:#fff}.page{margin:0}}`;
 
 // เปิดหน้าต่างพิมพ์ (บันทึกเป็น PDF ได้) — ต้องเรียกจากการคลิกโดยตรง ไม่งั้นมือถือบล็อก pop-up

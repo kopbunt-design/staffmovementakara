@@ -4,11 +4,14 @@
 import { supabase } from "../js/supabase-config.js";
 import * as A from "../js/annual-calc.js";
 import { fm028, ly01, printDocs } from "./doc.js";
-import { PVD_POLICIES, printSubmission, serviceYears, matchTier } from "../js/fund-print.js";
+import { PVD_POLICIES, PVD_MATCH, printSubmission, serviceYears, matchTier } from "../js/fund-print.js";
 
 const $app = document.getElementById("app");
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const money = n => Number(n || 0).toLocaleString("en-US", { maximumFractionDigits: 2 });
+const digits = v => String(v ?? "").replace(/\D/g, "");
+const fmtId = v => { const d = digits(v).slice(0, 13); return d.length === 13 ? `${d[0]}-${d.slice(1, 5)}-${d.slice(5, 10)}-${d.slice(10, 12)}-${d[12]}` : d; };
+const idCls = v => { const d = digits(v); return !d ? "" : d.length < 13 ? "" : A.validThaiId(d) ? "ok" : "bad"; };
 const kb = n => n > 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`;
 const store = { get: k => { try { return sessionStorage.getItem(k); } catch { return null; } },
   set: (k, v) => { try { v == null ? sessionStorage.removeItem(k) : sessionStorage.setItem(k, v); } catch { /* ไม่มีที่เก็บ = เข้าใหม่ตอนรีเฟรช */ } } };
@@ -139,7 +142,7 @@ function start(f) {
   const s = latest(f), p = s?.payload || {};
   const bens = (p.beneficiaries || []).map(b => ({ name: b.name || "", ...relIn(b.relation), percent: b.percent != null ? String(b.percent) : "" }));
   const nb = () => [{ name: "", relation: "", other: "", percent: "" }];
-  if (f === "benef_co") S.d[f] = { title: p.title || "", beneficiaries: bens.length ? bens : nb(), consent: false, signature: null };
+  if (f === "benef_co") S.d[f] = { title: p.title || S.me.profile?.title || "", beneficiaries: bens.length ? bens : nb(), consent: false, signature: null };
   if (f === "pvd_apply") S.d[f] = { rate: p.rate ? String(p.rate) : "", policy: p.policy || "", beneficiaries: bens.length ? bens : nb(), consent: false, signature: null };
   if (f === "pvd_rate") S.d[f] = { rate: p.rate ? String(p.rate) : "", consent: false, signature: null };
   if (f === "pvd_benef") S.d[f] = { beneficiaries: bens.length ? bens : nb(), consent: false, signature: null };
@@ -149,12 +152,22 @@ function start(f) {
       const keep = !s || !p.files || Object.values(p.files).flat().includes(x.id) || !x.sub_id;
       if (keep) (files[x.item] ||= []).push(x);
     }
+    // กรอกให้ล่วงหน้า (user 2026-12-02): ฉบับที่ส่งเองล่าสุด → ข้อมูลที่บริษัทมี (ทะเบียนภาษี / สัญญาจ้าง) — แก้ได้ทุกช่อง
+    const pf = S.me.profile || {}, has = o => o && Object.values(o).some(Boolean);
+    const addr = has(p.addr) ? p.addr : has(pf.addr) ? pf.addr : pf.addr_text ? A.splitAddr(pf.addr_text, pf.zip) : {};
     const items = { ...(p.items || {}) };
+    if (Array.isArray(items.parents)) items.parents = items.parents.map(x => typeof x === "string" ? { rel: x, name: "", id: "" } : { ...x, id: fmtId(x.id) });
+    const lines = {};
+    for (const it of A.LY_ITEMS) if (it.kind === "lines" && +items[it.key])
+      lines[it.key] = (p.lines?.[it.key] || [{ name: "", ref: "", amount: items[it.key] }]).map(x => ({ name: x.name || "", ref: x.ref || "", amount: String(x.amount ?? "") }));
+    const children = (p.children || []).map(c => ({ name: c.name || "", dob: c.dob || "", id: fmtId(c.id), study: !!c.study }));
     const on = Object.fromEntries(Object.keys(items).map(k => [k, true]));
+    if (children.length) on.children = true;
     for (const k of Object.keys(files)) on[k] = true;
-    S.d.ly01 = { tax_id: "", tax_masked: p.tax_id_masked || "", addr: { ...(p.addr || {}) }, marital: p.marital || "", marriage: p.marriage || "",
-      spouse_income: p.spouse_income || "", spouse_name: p.spouse_name || "", children_total: p.children_total || "",
-      items, on, sellers: { ...(p.sellers || {}) }, donate_spec: p.donate_spec || "", files, consent: false, signature: null };
+    S.d.ly01 = { tax_id: fmtId(p.tax_id || pf.tax_id || ""), phone: p.phone || pf.phone || "", addr: { ...addr },
+      pre: !has(p.addr) && (has(pf.addr) || !!pf.addr_text), cur_mode: p.cur_mode || pf.cur_mode || "", cur_addr: { ...(p.cur_addr || pf.cur_addr || {}) },
+      marital: p.marital || "", marriage: p.marriage || "", spouse_income: p.spouse_income || "", spouse_name: p.spouse_name || "",
+      children, items, lines, on, files, consent: false, signature: null };
   }
   go(f);
 }
@@ -222,7 +235,7 @@ function benefForm() {
   const d = S.d.benef_co, me = S.me;
   return `${formHead("benef_co")}
     <div class="pc-sec"><h3><span class="n">1</span>ข้อมูลพนักงาน</h3>
-      <div class="pc-grid"><label class="pc-f"><span>คำนำหน้า</span><div class="pc-seg">${["นาย", "นาง", "นางสาว"].map(t => `<button type="button" class="pc-opt ${d.title === t ? "on" : ""}" data-act="set" data-k="title" data-v="${t}">${t}</button>`).join("")}</div></label>
+      <div class="pc-grid"><label class="pc-f"><span>คำนำหน้า</span><div class="pc-seg">${[...new Set(["นาย", "นาง", "นางสาว", d.title].filter(Boolean))].map(t => `<button type="button" class="pc-opt ${d.title === t ? "on" : ""}" data-act="set" data-k="title" data-v="${t}">${t}</button>`).join("")}</div></label>
         <label class="pc-f"><span>ชื่อ-นามสกุล</span><input class="pc-i" value="${esc(me.name)}" disabled></label>
         <label class="pc-f"><span>รหัสพนักงาน</span><input class="pc-i" value="${esc(me.emp_code)}" disabled></label></div></div>
     <div class="pc-sec"><h3><span class="n">2</span>ผู้รับผลประโยชน์ (สูงสุด 3 คน)</h3>
@@ -235,51 +248,134 @@ function benefForm() {
 }
 
 // ---------------------------------------------------------------- 3–5. กองทุนสำรองเลี้ยงชีพ
+// เงินสมทบบริษัท (user 2026-12-02: "ทำให้เห็นชัด เด่นๆ กลัวพนักงานไม่อ่าน") — เพดานตามอายุงาน ณ วันที่มีผล
+function matchInfo(f) {
+  const me = S.me, eff = f === "pvd_rate" ? me.settings.pvd_effective : "";
+  const at = eff || me.today, yrs = serviceYears(me.join_date, new Date(at + "T00:00:00")), tier = matchTier(yrs);
+  if (!tier) return null;
+  const nt = PVD_MATCH[PVD_MATCH.indexOf(tier) + 1];
+  let nextOn = "";
+  if (nt && me.join_date) { const j = me.join_date.split("-").map(Number); nextOn = `${j[0] + nt.fromYears}-${String(j[1]).padStart(2, "0")}-${String(j[2]).padStart(2, "0")}`; }
+  return { eff, at, yrs, tier, cap: tier.cap, nt, nextOn };
+}
+const tierLbl = (t, i) => { const n = PVD_MATCH[i + 1]; return n ? (t.fromYears ? `${t.fromYears}–${n.fromYears - 1} ปี` : `ไม่ถึง ${n.fromYears} ปี`) : `${t.fromYears} ปีขึ้นไป`; };
+function matchCard(f, d) {
+  const m = matchInfo(f); if (!m) return "";
+  const r = +d.rate || 0, er = r ? Math.min(r, m.cap) : 0;
+  const msg = !r ? `<div class="pv-msg">เลือกอัตราเงินสะสมด้านบน แล้วดูว่าบริษัทสมทบให้เท่าไร</div>`
+    : r < m.cap ? `<div class="pv-msg warn"><b>⚠ ท่านยังได้เงินสมทบไม่เต็มสิทธิ์</b>ถ้าเลือก ${m.cap}% บริษัทจะสมทบให้เพิ่มเป็น ${m.cap}% — ได้เงินเพิ่มอีก ${m.cap - r}% ของเงินเดือน ทุกเดือน
+        <button type="button" class="pc-btn sm gold" data-act="set" data-k="rate" data-v="${m.cap}">เลือก ${m.cap}% รับสมทบเต็มสิทธิ์</button></div>`
+    : r === m.cap ? `<div class="pv-msg ok"><b>✓ ได้เงินสมทบเต็มสิทธิ์ตามอายุงานแล้ว</b>ทุกเดือนเข้ากองทุนรวม ${r + er}% ของเงินเดือน (ท่าน ${r}% + บริษัท ${er}%)</div>`
+    : `<div class="pv-msg info"><b>บริษัทสมทบสูงสุด ${m.cap}% ตามอายุงานของท่าน</b>ส่วนที่ท่านสะสมเกิน (${r - m.cap}%) เป็นเงินออมของท่านเอง บริษัทไม่สมทบเพิ่ม — ยังนำไปลดหย่อนภาษีได้</div>`;
+  return `<div class="pv-co">
+      <div class="pv-top"><div><div class="pv-eb">เงินสมทบจากบริษัท · ได้เพิ่มจากเงินเดือน</div>
+          <div class="pv-big"><b>${r ? er : m.cap}<i>%</i></b><span>${r ? "บริษัทสมทบให้ท่าน<br>ทุกเดือน" : "สูงสุดที่บริษัท<br>สมทบให้ท่านได้"}</span></div>
+          ${r ? `<div class="pv-eq"><span>ท่านสะสม <b>${r}%</b></span><em>+</em><span>บริษัทสมทบ <b>${er}%</b></span><em>=</em><span class="t">เข้ากองทุน <b>${r + er}%</b> ของเงินเดือน</span></div>` : ""}</div>
+        ${m.eff ? `<div class="pv-eff"><span>มีผลตั้งแต่</span><b>${esc(A.thDate(m.eff))}</b><small>(${esc(new Date(m.eff + "T00:00:00").toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" }))})</small></div>` : ""}</div>
+      ${msg}
+      <div class="pv-tiers">${PVD_MATCH.map((t, i) => `<div class="${t === m.tier ? "on" : ""}"><b>${t.cap}%</b><span>อายุงาน ${tierLbl(t, i)}</span>${t === m.tier ? "<em>ท่านอยู่ขั้นนี้</em>" : ""}</div>`).join("")}</div>
+      <p class="pv-rule">บริษัทสมทบเท่ากับที่ท่านสะสม แต่ไม่เกินเพดานตามอายุงาน · อายุงานของท่าน ณ ${esc(A.thDate(m.at))} = <b>${m.yrs} ปี</b>${m.nt && m.nextOn > m.at ? ` · ครบ ${m.nt.fromYears} ปีวันที่ ${esc(A.thDate(m.nextOn))} เพดานขึ้นเป็น ${m.nt.cap}% ตั้งแต่งวดเงินเดือนเดือนนั้น` : ""}</p>
+    </div>`;
+}
 function pvdForm() {
   const f = S.view, d = S.d[f], me = S.me, cur = me.pvd?.emp_rate != null ? Math.round(me.pvd.emp_rate * 100) : null;
-  const yrs = serviceYears(me.join_date), tier = matchTier(yrs);
+  const eff = f === "pvd_rate" ? me.settings.pvd_effective : "";
   const rateSec = n => `<div class="pc-sec"><h3><span class="n">${n}</span>อัตราเงินสะสม (หักจากเงินเดือน)</h3>
-      ${cur != null && f === "pvd_rate" ? `<p>อัตราปัจจุบันของท่าน <b>${cur}%</b> — เลือกอัตราใหม่</p>` : "<p>เลือกได้ 2–15% ของเงินเดือน</p>"}
+      ${cur != null && f === "pvd_rate" ? `<p>อัตราปัจจุบันของท่าน <b>${cur}%</b> — เลือกอัตราใหม่ (2–15%)</p>` : "<p>เลือกได้ 2–15% ของเงินเดือน</p>"}
       <div class="pc-rates">${Array.from({ length: 14 }, (_, i) => i + 2).map(r => `<button type="button" class="pc-opt ${+d.rate === r ? "on" : ""} ${cur === r ? "cur" : ""}" data-act="set" data-k="rate" data-v="${r}">${r}%</button>`).join("")}</div>
-      ${tier ? `<div class="pc-match">บริษัทสมทบให้ <b>${d.rate ? Math.min(+d.rate, tier.cap) : `สูงสุด ${tier.cap}`}%</b> ตามอายุงาน (${esc(tier.label)} · อายุงานของท่าน ${yrs} ปี) — สมทบไม่เกินอัตราที่ท่านสะสม</div>` : ""}</div>`;
+      ${matchCard(f, d)}</div>`;
   const polSec = n => `<div class="pc-sec"><h3><span class="n">${n}</span>นโยบายการลงทุน</h3><div class="pc-pol">
       ${PVD_POLICIES.map(p => `<button type="button" class="pc-opt ${d.policy === p.key ? "on" : ""}" data-act="set" data-k="policy" data-v="${p.key}"><span>${esc(p.label)} <small>(${p.key})</small></span><small>${esc(p.risk)}</small></button>`).join("")}</div></div>`;
   const benSec = n => `<div class="pc-sec"><h3><span class="n">${n}</span>ผู้รับผลประโยชน์ (สูงสุด 3 คน)</h3><p>กรณีท่านถึงแก่กรรม ให้คณะกรรมการกองทุนจ่ายเงินผลประโยชน์แก่ผู้รับผลประโยชน์ดังนี้</p>${benEditor(f, d)}</div>`;
   const body = f === "pvd_apply" ? rateSec(1) + polSec(2) + benSec(3) : f === "pvd_rate" ? rateSec(1) : benSec(1);
   const consent = f === "pvd_apply" ? "ข้าพเจ้าสมัครเข้าเป็นสมาชิกกองทุนโดยสมัครใจ ได้อ่านและเข้าใจข้อบังคับกองทุนแล้ว และยินยอมให้บริษัทหักเงินสะสมจากเงินได้รายเดือนเพื่อนำส่งเข้ากองทุน"
-    : f === "pvd_rate" ? "ข้าพเจ้ายินยอมให้บริษัทหักเงินสะสมตามอัตราใหม่ที่เลือก ตั้งแต่งวดเงินเดือนที่คณะกรรมการกองทุนอนุมัติ"
+    : f === "pvd_rate" ? `ข้าพเจ้ายินยอมให้บริษัทหักเงินสะสมตามอัตราใหม่ที่เลือก${eff ? ` มีผลตั้งแต่วันที่ ${A.thDate(eff)}` : " ตั้งแต่งวดเงินเดือนที่คณะกรรมการกองทุนอนุมัติ"} และรับทราบว่าบริษัทสมทบไม่เกินเพดานตามอายุงาน`
     : "ข้าพเจ้ายืนยันการแต่งตั้ง/เปลี่ยนแปลงผู้รับผลประโยชน์ตามข้างต้น และให้ถือฉบับล่าสุดเป็นฉบับที่มีผล";
   return `${formHead(f, "ส่งเข้าคณะกรรมการกองทุนพิจารณา")}${body}${signBlock(f, consent)}`;
 }
 
 // ---------------------------------------------------------------- 2. ล.ย.01
-const ADDR = [["no", "เลขที่"], ["moo", "หมู่ที่"], ["village", "หมู่บ้าน"], ["building", "อาคาร"], ["room", "ห้องเลขที่"], ["floor", "ชั้นที่"],
-  ["soi", "ตรอก/ซอย"], ["yaek", "แยก"], ["road", "ถนน"], ["sub", "ตำบล/แขวง"], ["dist", "อำเภอ/เขต"], ["prov", "จังหวัด"], ["zip", "รหัสไปรษณีย์"]];
 const off = () => S.me.settings.ly_off || [];
+const num = v => { const n = Number(String(v ?? "").replace(/,/g, "")); return isFinite(n) ? n : 0; };
 function lyPayload(d) {
-  const items = {};
-  for (const it of A.LY_ITEMS) if (d.on[it.key] && d.items[it.key] != null && d.items[it.key] !== "" && !off().includes(it.key)) items[it.key] = d.items[it.key];
+  const items = {}, lines = {};
+  for (const it of A.LY_ITEMS) {
+    if (!d.on[it.key] || off().includes(it.key) || !A.LY_INPUT(it)) continue;
+    if (it.kind === "lines") {
+      const rows = (d.lines[it.key] || []).filter(x => (x.name || "").trim() || num(x.amount))
+        .map(x => ({ name: x.name.trim(), ref: (x.ref || "").trim(), amount: num(x.amount) }));
+      if (rows.length) { lines[it.key] = rows; items[it.key] = A.lineTotal(rows); }
+    } else if (it.kind === "parents") {
+      const v = (d.items.parents || []).filter(x => x.rel || (x.name || "").trim() || digits(x.id)).map(x => ({ rel: x.rel, name: (x.name || "").trim(), id: digits(x.id) }));
+      if (v.length) items.parents = v;
+    } else if (it.kind === "amount" || it.kind === "count") {
+      if (d.items[it.key] != null && d.items[it.key] !== "") items[it.key] = d.items[it.key];
+    }
+  }
+  const children = d.on.children && !off().includes("children") ? d.children.filter(c => (c.name || "").trim() || c.dob || digits(c.id))
+    .map(c => ({ name: c.name.trim(), dob: c.dob, id: digits(c.id), study: !!c.study })) : [];
   const files = {}; for (const [k, v] of Object.entries(d.files)) files[k] = v.filter(x => x.id).map(x => x.id);
-  return { tax_id: d.tax_id.replace(/\D/g, ""), addr: d.addr, marital: d.marital, marriage: d.marital === "married" ? d.marriage : "",
-    spouse_income: d.marital === "married" ? d.spouse_income : "", spouse_name: d.marital === "married" ? d.spouse_name : "",
-    children_total: d.children_total, items, sellers: d.sellers, donate_spec: d.donate_spec, files };
+  const m = d.marital === "married";
+  return { tax_year: S.me.settings.cycle, tax_id: digits(d.tax_id), phone: digits(d.phone), addr: d.addr, cur_mode: d.cur_mode,
+    cur_addr: d.cur_mode === "other" ? d.cur_addr : {}, marital: d.marital, marriage: m ? d.marriage : "", spouse_income: m ? d.spouse_income : "",
+    spouse_name: m ? d.spouse_name : "", children, children_total: children.length ? String(children.length) : "", items, lines, files };
+}
+const married0 = d => d.marital === "married" && d.spouse_income === "no";
+// ช่องที่อยู่ — data-ad (ทะเบียนบ้าน) / data-ca (ปัจจุบัน)
+const addrGrid = (a, attr) => `<div class="pc-grid ly-addr">${A.ADDR_KEYS.map(([k, l]) => `<label class="pc-f"><span>${l}</span><input class="pc-i" ${attr}="${k}" value="${esc(a[k] || "")}" ${k === "zip" ? 'inputmode="numeric" maxlength="5"' : ""}></label>`).join("")}</div>`;
+const idInput = (attrs, v, label = "เลขบัตรประชาชน 13 หลัก") => `<label class="pc-f"><span>${label}</span><input class="pc-i pc-id ${idCls(v)}" ${attrs} inputmode="numeric" maxlength="17" value="${esc(v)}" placeholder="x-xxxx-xxxxx-xx-x"></label>`;
+const delBtn = (act, attrs) => `<button type="button" class="ly-x" data-act="${act}" ${attrs} aria-label="ลบ">✕</button>`;
+
+function linesEd(it, d) {
+  const rows = d.lines[it.key] ||= [{ name: "", ref: "", amount: "" }], cols = A.LINE_COLS[it.cols];
+  return `<div class="ly-rows">${rows.map((x, i) => `<div class="ly-row c${cols.length}"><span class="ly-i">${i + 1}</span>
+      ${cols.map(([k, l, ph]) => `<label class="pc-f"><span>${l}</span><input class="pc-i" data-ln="${it.key}" data-i="${i}" data-k="${k}" value="${esc(x[k] || "")}" placeholder="${esc(ph)}"></label>`).join("")}
+      <label class="pc-f ly-amtf"><span>จำนวนเงิน (บาท)</span><input class="pc-i" data-ln="${it.key}" data-i="${i}" data-k="amount" inputmode="decimal" value="${esc(x.amount)}" placeholder="0.00"></label>
+      ${rows.length > 1 ? delBtn("ldel", `data-k="${it.key}" data-i="${i}"`) : "<span></span>"}</div>`).join("")}
+    <div class="ly-rowsf">${rows.length < 20 ? `<button type="button" class="pc-btn sm ghost" data-act="ladd" data-k="${it.key}">+ เพิ่มรายการ</button>` : "<span></span>"}
+      <span class="ly-tot">รวม <b id="lt-${it.key}">${money(A.lineTotal(rows.map(x => ({ amount: num(x.amount) }))))}</b> บาท</span></div></div>`;
+}
+function kidsEd(d) {
+  const kids = d.children.length ? d.children : (d.children = [{ name: "", dob: "", id: "", study: false }]);
+  const calc = A.childAllow(kids.map(c => ({ ...c, id: digits(c.id) })), A.lyYearCE({ tax_year: S.me.settings.cycle }));
+  return `<div class="ly-rows">${kids.map((c, i) => { const a = calc.rows[i];
+    return `<div class="ly-kid"><div class="ly-kid-h"><b>บุตรคนที่ ${i + 1}</b>
+        <span class="ly-badge ${a.amount ? "ok" : a.order ? "" : "mute"}">${a.order ? `ลำดับที่ ${a.order} · ` : ""}${a.amount ? `ลดหย่อน ${money(a.amount)} บาท` : esc(a.why || "")}</span>
+        ${kids.length > 1 ? delBtn("cdel", `data-i="${i}"`) : ""}</div>
+      <div class="pc-grid ly-g3"><label class="pc-f"><span>ชื่อ-นามสกุล</span><input class="pc-i" data-ch="${i}" data-k="name" value="${esc(c.name)}" placeholder="ด.ช./ด.ญ. ชื่อ นามสกุล"></label>
+        <label class="pc-f"><span>วันเกิด</span><input class="pc-i" type="date" data-ch="${i}" data-k="dob" value="${esc(c.dob)}" max="${esc(S.me.today)}"></label>
+        ${idInput(`data-ch="${i}" data-k="id"`, c.id)}</div>
+      ${a.age != null && a.age > 20 && a.age <= 25 ? `<label class="pc-check" style="margin-top:10px"><input type="checkbox" data-ch="${i}" data-k="study" ${c.study ? "checked" : ""}><span>ยังศึกษาอยู่ (อายุ 21–25 ปี ต้องแนบหนังสือรับรองการศึกษา)</span></label>` : ""}</div>`; }).join("")}
+    <div class="ly-rowsf"><button type="button" class="pc-btn sm ghost" data-act="cadd">+ เพิ่มบุตร</button>
+      <span class="ly-tot">รวม <b>${money(calc.total)}</b> บาท</span></div></div>`;
+}
+function parentsEd(d) {
+  const opts = A.PARENTS.filter(([k]) => married0(d) || !k.startsWith("s")), list = d.items.parents ||= [];
+  if (!list.length) list.push({ rel: opts.find(([k]) => !list.some(x => x.rel === k))?.[0] || "", name: "", id: "" });
+  return `<div class="ly-rows">${list.map((x, i) => `<div class="ly-kid"><div class="ly-kid-h"><b>${esc(A.PARENT_SHORT[x.rel] || `คนที่ ${i + 1}`)}</b><span class="ly-badge ok">ลดหย่อน 30,000 บาท</span>
+        ${list.length > 1 ? delBtn("pdel", `data-i="${i}"`) : ""}</div>
+      <div class="pc-grid ly-g3"><label class="pc-f"><span>เป็น</span><select class="pc-i" data-pa="${i}" data-k="rel"><option value="">เลือก</option>
+          ${opts.map(([k, l]) => `<option value="${k}" ${x.rel === k ? "selected" : ""} ${x.rel !== k && list.some(y => y.rel === k) ? "disabled" : ""}>${l}</option>`).join("")}</select></label>
+        <label class="pc-f"><span>ชื่อ-นามสกุล</span><input class="pc-i" data-pa="${i}" data-k="name" value="${esc(x.name)}" placeholder="ชื่อ นามสกุล"></label>
+        ${idInput(`data-pa="${i}" data-k="id"`, x.id)}</div></div>`).join("")}
+    ${list.length < opts.length ? `<div class="ly-rowsf"><button type="button" class="pc-btn sm ghost" data-act="padd">+ เพิ่มบิดา/มารดา</button><span></span></div>` : ""}</div>`;
 }
 function lyItem(it, d) {
-  const married0 = d.marital === "married" && d.spouse_income === "no";
   if (it.kind === "auto") return `<div class="ly-it auto"><div class="ly-hd"><span class="ly-tg" style="border-style:dashed"></span><span class="ly-t"><b>${esc(it.label)}</b><small>${esc(it.note)}</small></span></div></div>`;
-  if (it.kind === "auto-spouse" && !married0) return "";
-  const on = it.kind === "auto-spouse" ? true : !!d.on[it.key], v = d.items[it.key];
-  const val = it.kind === "auto-spouse" ? "60,000" : it.kind === "parents" ? ((v || []).length ? `${v.length} คน` : "") : it.kind === "count" ? (+v ? `${v} คน` : "") : (+v ? money(v) : "");
-  if ((it.key === "spouse_life") && !married0) return "";
+  if (it.kind === "na") return `<div class="ly-it na"><div class="ly-hd"><span class="ly-tg lock">🔒</span><span class="ly-t"><b>${esc(it.label)}</b><small>${esc(it.note)}</small></span><span class="pc-chip">ใช้ไม่ได้</span></div></div>`;
+  if ((it.kind === "auto-spouse" || it.key === "spouse_life") && !married0(d)) return "";
+  const on = it.kind === "auto-spouse" ? true : !!d.on[it.key], v = d.items[it.key], P = lyPayload(d);
+  const amt = on && A.lyClaimed(P, off()).includes(it.key) ? A.lyAmount(P, it.key) : 0;
+  const val = it.kind === "count" ? (+v ? `${v} คน` : "") : amt ? money(amt) : "";
   const fl = d.files[it.key] || [];
   let inp = "";
   if (it.kind === "amount") inp = `<label class="pc-f" style="margin:0;max-width:260px"><span>จำนวนเงินที่จ่าย/คาดว่าจะจ่ายทั้งปี (บาท)</span><input class="pc-i" data-ly="${it.key}" inputmode="decimal" value="${esc(v ?? "")}" placeholder="0.00"></label>`;
   if (it.kind === "count") inp = `<label class="pc-f" style="margin:0;max-width:200px"><span>จำนวน (คน)</span><input class="pc-i" data-ly="${it.key}" inputmode="numeric" value="${esc(v ?? "")}" placeholder="0"></label>`;
-  if (it.kind === "parents") inp = `<div class="pc-seg">${A.PARENTS.filter(([k]) => married0 || !k.startsWith("s")).map(([k, l]) => `<button type="button" class="pc-opt ${(v || []).includes(k) ? "on" : ""}" data-act="par" data-v="${k}">${l}</button>`).join("")}</div>`;
-  if (it.seller) inp += `<label class="pc-f" style="margin:0"><span>ชื่อผู้ขายหน่วยลงทุน (บลจ./ธนาคาร)</span><input class="pc-i" data-sl="${it.key}" value="${esc(d.sellers[it.key] || "")}"></label>`;
-  if (it.spec) inp += `<label class="pc-f" style="margin:0"><span>บริจาคให้ (ระบุ)</span><input class="pc-i" data-dspec value="${esc(d.donate_spec)}"></label>`;
+  if (it.kind === "lines") inp = linesEd(it, d);
+  if (it.kind === "children") inp = kidsEd(d);
+  if (it.kind === "parents") inp = parentsEd(d);
   return `<div class="ly-it ${on ? "on" : ""}" id="ly-${it.key}"><div class="ly-hd" ${it.kind === "auto-spouse" ? "" : `data-act="tog" data-k="${it.key}"`}><span class="ly-tg"></span>
-      <span class="ly-t"><b>${esc(it.label)}</b><small>${esc(it.cap)}</small></span>${on && val ? `<span class="ly-amt">${val}</span>` : ""}</div>
+      <span class="ly-t"><b>${esc(it.label)}</b><small>${esc(it.cap)}</small></span>${on && val ? `<span class="ly-amt" id="la-${it.key}">${val}</span>` : ""}</div>
     ${on ? `<div class="ly-bd">${it.note ? `<div class="ly-note">${esc(it.note)}</div>` : ""}${inp}
       <div class="ly-docs"><b>${I.clip.replace("<svg", '<svg style="width:14px;height:14px;vertical-align:-2px;fill:none;stroke:currentColor;stroke-width:2"')} ต้องแนบ:</b><ul>${it.docs.map(x => `<li>${esc(x)}</li>`).join("")}</ul></div>
       <div class="ly-files">${fl.map((x, i) => `<span class="ly-file ${x.id ? "" : "up"}">${x.id ? "📄" : '<span class="pc-spin" style="width:12px;height:12px"></span>'}<span title="${esc(x.name)}">${esc(x.name)}</span><small>${x.size ? kb(x.size) : ""}</small>${x.id ? `<button type="button" data-act="fdel" data-k="${it.key}" data-i="${i}" aria-label="ลบไฟล์">✕</button>` : ""}</span>`).join("")}
@@ -295,17 +391,21 @@ function lyForm() {
         <span class="chev">${S.gOpen ? "ปิด ▴" : "เปิดอ่าน ▾"}</span></button>
       ${S.gOpen ? `<div class="pc-gd-b">${guideBody()}<button type="button" class="pc-btn ghost block" data-act="gtog" style="margin-top:14px">ปิดคู่มือ แล้วกรอกต่อ ▴</button></div>` : ""}</div>
     <div class="pc-sec"><h3><span class="n">1</span>ข้อมูลผู้มีเงินได้</h3>
-      <div class="pc-grid"><label class="pc-f"><span>ชื่อ-นามสกุล</span><input class="pc-i" value="${esc(me.name)}" disabled></label>
-        <label class="pc-f"><span>เลขประจำตัวผู้เสียภาษี (เลขบัตรประชาชน 13 หลัก)</span><input class="pc-i" data-lt="tax_id" inputmode="numeric" maxlength="17" value="${esc(d.tax_id)}" placeholder="${esc(d.tax_masked ? `เว้นว่าง = ใช้เลขเดิม ${d.tax_masked}` : "x-xxxx-xxxxx-xx-x")}"></label></div>
-      <div class="ly-g" style="margin-top:14px">ที่อยู่ตามทะเบียนบ้าน</div>
-      <div class="pc-grid">${ADDR.map(([k, l]) => `<label class="pc-f"><span>${l}</span><input class="pc-i" data-ad="${k}" value="${esc(d.addr[k] || "")}" ${k === "zip" ? 'inputmode="numeric" maxlength="5"' : ""}></label>`).join("")}</div></div>
+      ${d.pre ? `<div class="pc-pre">✨ ระบบกรอกข้อมูลที่บริษัทมีไว้ให้แล้ว — กรุณาตรวจให้ถูกต้อง แก้ได้ทุกช่อง</div>` : ""}
+      <div class="pc-grid ly-g3"><label class="pc-f"><span>ชื่อ-นามสกุล</span><input class="pc-i" value="${esc(me.name)}" disabled></label>
+        ${idInput('data-lt="tax_id"', d.tax_id, "เลขผู้เสียภาษี (เลขบัตรประชาชน)")}
+        <label class="pc-f"><span>เบอร์โทรศัพท์มือถือ</span><input class="pc-i" data-lt="phone" type="tel" inputmode="tel" maxlength="12" value="${esc(d.phone)}" placeholder="08x-xxx-xxxx"></label></div>
+      <div class="ly-g" style="margin-top:18px">ที่อยู่ตามทะเบียนบ้าน</div>
+      ${addrGrid(d.addr, "data-ad")}
+      <div class="ly-g" style="margin-top:18px">ที่อยู่ปัจจุบัน (ที่ติดต่อได้)</div>
+      <div class="pc-seg">${[["same", "เหมือนที่อยู่ตามทะเบียนบ้าน"], ["other", "ที่อื่น — กรอกที่อยู่ปัจจุบัน"]].map(([k, l]) => `<button type="button" class="pc-opt ${d.cur_mode === k ? "on" : ""}" data-act="lset" data-k="cur_mode" data-v="${k}">${l}</button>`).join("")}</div>
+      ${d.cur_mode === "other" ? `<div style="margin-top:12px">${addrGrid(d.cur_addr, "data-ca")}</div>` : ""}</div>
     <div class="pc-sec"><h3><span class="n">2</span>สถานภาพ</h3>
       <div class="pc-seg">${A.MARITAL.map(([k, l]) => `<button type="button" class="pc-opt ${d.marital === k ? "on" : ""}" data-act="lset" data-k="marital" data-v="${k}">${l}</button>`).join("")}</div>
       ${d.marital === "married" ? `<div class="ly-g" style="margin-top:14px">สถานภาพการสมรส</div><div class="pc-seg">${A.MARRIAGE.map(([k, l]) => `<button type="button" class="pc-opt ${d.marriage === k ? "on" : ""}" data-act="lset" data-k="marriage" data-v="${k}">${l}</button>`).join("")}</div>
         <div class="ly-g" style="margin-top:14px">คู่สมรสมีเงินได้หรือไม่</div><div class="pc-seg">${[["yes", "มีเงินได้"], ["no", "ไม่มีเงินได้"]].map(([k, l]) => `<button type="button" class="pc-opt ${d.spouse_income === k ? "on" : ""}" data-act="lset" data-k="spouse_income" data-v="${k}">${l}</button>`).join("")}</div>
-        <label class="pc-f" style="margin:14px 0 0;max-width:420px"><span>ชื่อ-นามสกุลคู่สมรส</span><input class="pc-i" data-lt="spouse_name" value="${esc(d.spouse_name)}"></label>` : ""}
-      <label class="pc-f" style="margin:14px 0 0;max-width:200px"><span>จำนวนบุตรรวม (คน)</span><input class="pc-i" data-lt="children_total" inputmode="numeric" value="${esc(d.children_total)}"></label></div>
-    <div class="pc-sec"><h3><span class="n">3</span>เลือกรายการที่ต้องการใช้สิทธิ์</h3><p>แตะรายการเพื่อเลือก แล้วกรอกจำนวนและแนบหลักฐาน · วงเงินตามประกาศกรมสรรพากรปีภาษี 2569 (ปีถัดไปอาจเปลี่ยน)</p>
+        <label class="pc-f" style="margin:14px 0 0;max-width:420px"><span>ชื่อ-นามสกุลคู่สมรส</span><input class="pc-i" data-lt="spouse_name" value="${esc(d.spouse_name)}"></label>` : ""}</div>
+    <div class="pc-sec"><h3><span class="n">3</span>เลือกรายการที่ต้องการใช้สิทธิ์</h3><p>แตะรายการเพื่อเลือก แล้วกรอกรายละเอียดและแนบหลักฐาน · มีหลายกรมธรรม์/หลายกองทุน/หลายที่ กด “+ เพิ่มรายการ” · วงเงินตามประกาศกรมสรรพากรปีภาษี 2569 (ปีถัดไปอาจเปลี่ยน)</p>
       ${A.LY_GROUPS.map(g => { const rows = A.LY_ITEMS.filter(x => x.g === g.key && !off().includes(x.key)).map(x => lyItem(x, d)).join("");
         return rows ? `<div class="ly-g">${esc(g.title)}</div>${rows}` : ""; }).join("")}</div>
     <div class="ly-sum"><div><small>ค่าลดหย่อนที่แจ้ง (โดยประมาณ ไม่รวมค่าลดหย่อนส่วนตัว 60,000 · ประกันสังคม · กองทุนสำรองฯ)</small><b id="lyEst">${money(est)} บาท</b></div></div>
@@ -348,7 +448,7 @@ function printSub(id) {
   if (s.form === "benef_co") return printDocs(`FM-028 ${me.emp_code}`, fm028({ ...base, payload: s.payload }));
   if (s.form === "ly01") {
     const tid = S.done?.id === s.id ? S.done.tax_id : "";
-    return printDocs(`ล.ย.01 ${me.emp_code}`, ly01({ ...base, payload: { ...s.payload, tax_id: tid || s.payload.tax_id_masked } }, s.files || []));
+    return printDocs(`ล.ย.01 ${me.emp_code}`, ly01({ ...base, payload: { ...s.payload, tax_id: tid || s.payload.tax_id || s.payload.tax_id_masked } }, s.files || []));
   }
   printSubmission({ ...base, form_type: "pvd", status: "submitted", payload: { ...s.payload, requests: [A.PVD_REQ[s.form]] } });
 }
@@ -387,12 +487,12 @@ async function upload(key, files) {
 }
 
 // ---------------------------------------------------------------- ส่ง
-async function submit() {
+async function submit(sure = false) {
   const f = S.view, d = S.d[f];
   let payload, err = "";
   if (f === "ly01") {
     payload = lyPayload(d);
-    err = A.lyCheck(payload, payload.files, off(), { keepTaxId: !!d.tax_masked });
+    err = A.lyCheck(payload, payload.files, off());
   } else {
     payload = {};
     if (f === "benef_co") { if (!d.title) err = "กรุณาเลือกคำนำหน้า"; payload.title = d.title; }
@@ -403,6 +503,10 @@ async function submit() {
   if (!err && !d.signature) err = "กรุณาเซ็นชื่อในกรอบ";
   if (!err && !d.consent) err = "กรุณาติ๊กยืนยันก่อนส่ง";
   if (err) { S.err = err; render(); document.querySelector(".pc-err")?.scrollIntoView({ behavior: "smooth", block: "center" }); return; }
+  const m = "rate" in d ? matchInfo(f) : null;                // เลือกต่ำกว่าสิทธิ์สมทบ → ถามย้ำก่อนส่ง (กันพนักงานไม่ได้อ่าน)
+  if (!sure && m && +d.rate < m.cap) return modal({ level: "warn", title: `เลือก ${d.rate}% — ยังได้เงินสมทบไม่เต็มสิทธิ์`,
+    msg: `อายุงานของท่านได้รับเงินสมทบจากบริษัทสูงสุด ${m.cap}% ถ้าเลือก ${m.cap}% บริษัทจะสมทบให้เพิ่มอีก ${m.cap - d.rate}% ของเงินเดือนทุกเดือน — ยืนยันส่ง ${d.rate}% หรือกลับไปเลือกใหม่?`,
+    ok: () => submit(true), okText: `ยืนยัน ${d.rate}%` });
   S.busy = true; S.err = ""; render();
   try {
     const r = await call("af_my_submit", { p_token: S.token, p_form: f, p_payload: { ...payload, signature: d.signature, consent: true } });
@@ -411,6 +515,8 @@ async function submit() {
     S.me = r.me; S.done = { form: f, id: r.id, tax_id: f === "ly01" ? (payload.tax_id || "") : "" }; delete S.d[f]; go("done");
   } catch (e) { S.busy = false; if (e.message !== "expired") { S.err = e.message; render(); } }
 }
+
+const focusLast = sel => { const xs = document.querySelectorAll(sel); xs[xs.length - 1]?.focus(); };
 
 // ---------------------------------------------------------------- events
 $app.addEventListener("submit", async e => {
@@ -447,7 +553,13 @@ document.addEventListener("click", e => {
     d.beneficiaries.forEach((x, i) => { x.percent = String(i === n - 1 ? Math.round((100 - base * (n - 1)) * 100) / 100 : base); }); return render(); }
   if (a === "lset") { d[b.dataset.k] = b.dataset.v; return render(); }
   if (a === "tog") { d.on[b.dataset.k] = !d.on[b.dataset.k]; return render(); }
-  if (a === "par") { const v = (d.items.parents ||= []); const i = v.indexOf(b.dataset.v); i < 0 ? v.push(b.dataset.v) : v.splice(i, 1); return render(); }
+  if (a === "ladd") { d.lines[b.dataset.k].push({ name: "", ref: "", amount: "" }); render(); return focusLast(`[data-ln="${b.dataset.k}"][data-k=name]`); }
+  if (a === "ldel") { d.lines[b.dataset.k].splice(+b.dataset.i, 1); return render(); }
+  if (a === "cadd") { d.children.push({ name: "", dob: "", id: "", study: false }); render(); return focusLast("[data-ch][data-k=name]"); }
+  if (a === "cdel") { d.children.splice(+b.dataset.i, 1); return render(); }
+  if (a === "padd") { const ks = A.PARENTS.filter(([k]) => married0(d) || !k.startsWith("s")).map(([k]) => k);
+    d.items.parents.push({ rel: ks.find(k => !d.items.parents.some(x => x.rel === k)) || "", name: "", id: "" }); render(); return focusLast("[data-pa][data-k=name]"); }
+  if (a === "pdel") { d.items.parents.splice(+b.dataset.i, 1); return render(); }
   if (a === "fdel") { const l = d.files[b.dataset.k], x = l[+b.dataset.i]; l.splice(+b.dataset.i, 1);
     if (x?.id && !x.sub_id) supabase.rpc("af_my_file_del", { p_token: S.token, p_id: x.id }); return render(); }
 });
@@ -467,12 +579,25 @@ $app.addEventListener("input", e => {
     const tot = Math.round(d.beneficiaries.reduce((s, x) => s + (+x.percent || 0), 0) * 100) / 100, el = document.getElementById("pcSum");
     if (el) { el.textContent = sumText(tot); el.className = `pc-sum ${tot === 100 ? "ok" : "bad"}`; }
   }
-  if (t.dataset.ly) { d.items[t.dataset.ly] = t.value.replace(/[^\d.]/g, "");
-    const el = document.getElementById("lyEst"); if (el) el.textContent = `${money(A.lyEstimate(lyPayload(d), off()))} บาท`; }
-  if (t.dataset.sl) d.sellers[t.dataset.sl] = t.value;
-  if (t.dataset.dspec != null) d.donate_spec = t.value;
+  if (t.classList.contains("pc-id")) {                       // เลขบัตร: ใส่ขีดให้เอง + บอกว่าถูก/ผิดทันที
+    const at = t.selectionStart === t.value.length; t.value = fmtId(t.value); if (at) t.setSelectionRange(t.value.length, t.value.length);
+    t.classList.remove("ok", "bad"); const c = idCls(t.value); if (c) t.classList.add(c);
+  }
+  if (t.dataset.ly) d.items[t.dataset.ly] = t.value.replace(/[^\d.]/g, "");
+  if (t.dataset.ln) { const k = t.dataset.ln, row = d.lines[k][+t.dataset.i];
+    if (t.dataset.k === "amount") { t.value = t.value.replace(/[^\d.,]/g, ""); }
+    row[t.dataset.k] = t.value;
+    const el = document.getElementById(`lt-${k}`); if (el) el.textContent = money(A.lineTotal(d.lines[k].map(x => ({ amount: num(x.amount) })))); }
+  if (t.dataset.ch != null && t.type !== "checkbox") d.children[+t.dataset.ch][t.dataset.k] = t.value;
+  if (t.dataset.pa != null && t.tagName !== "SELECT") d.items.parents[+t.dataset.pa][t.dataset.k] = t.value;
   if (t.dataset.lt) d[t.dataset.lt] = t.value;
   if (t.dataset.ad) d.addr[t.dataset.ad] = t.value;
+  if (t.dataset.ca) d.cur_addr[t.dataset.ca] = t.value;
+  if (S.view === "ly01" && (t.dataset.ly || t.dataset.ln)) {                 // ยอดรวมด้านล่าง + ยอดหัวรายการ อัปเดตทันที (ไม่วาดใหม่ — เคอร์เซอร์ไม่หลุด)
+    const P = lyPayload(d), el = document.getElementById("lyEst"); if (el) el.textContent = `${money(A.lyEstimate(P, off()))} บาท`;
+    const k = t.dataset.ly || t.dataset.ln, la = document.getElementById(`la-${k}`);
+    if (la) la.textContent = A.lyClaimed(P, off()).includes(k) ? money(A.lyAmount(P, k)) : "";
+  }
 });
 $app.addEventListener("keydown", e => {
   const t = e.target; if (t.dataset.pin == null) return;
@@ -485,6 +610,9 @@ $app.addEventListener("change", e => {
   const t = e.target, d = S.d[S.view];
   if (t.dataset.act === "consent" && d) d.consent = t.checked;
   if (t.dataset.b != null && t.dataset.k === "relation") render();
+  if (d && t.dataset.ch != null && (t.dataset.k === "dob" || t.dataset.k === "study")) {      // ลำดับ/สิทธิ์บุตรขึ้นกับวันเกิด → วาดใหม่
+    d.children[+t.dataset.ch][t.dataset.k] = t.type === "checkbox" ? t.checked : t.value; render(); }
+  if (d && t.dataset.pa != null && t.dataset.k === "rel") { d.items.parents[+t.dataset.pa].rel = t.value; render(); }
   if (t.dataset.up) { const fs = [...t.files]; t.value = ""; upload(t.dataset.up, fs); }
 });
 
