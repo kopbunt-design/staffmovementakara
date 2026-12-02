@@ -116,6 +116,13 @@ async def security_guard(request: Request, call_next):
         guard.seen(request, current_user(request))
     # หน้าเว็บ/สคริปต์: ให้เบราว์เซอร์ถามเซิร์ฟเวอร์ทุกครั้ง (ใช้ ETag ได้ ไม่โหลดซ้ำถ้าไม่เปลี่ยน) — เดิมไม่มีหัวนี้
     # เบราว์เซอร์จึงเดาอายุแคชเอง หลัง deploy ผู้ใช้ยังเห็นหน้าเก่าจนกด refresh แรง ๆ (2026-11-05) · เหมือน vercel.json เดิม
+    # "/connect" → "/connect/": StaticFiles redirects with an absolute URL built from the Host header, which behind
+    # Front Door is the closed *.azurewebsites.net origin (403) — make it relative so the browser stays on Front Door
+    # (user 2026-12-02: link without the trailing slash on the announcement poster opened the 403 page)
+    loc = resp.headers.get("location") or ""
+    if resp.status_code in (301, 302, 307, 308) and loc.startswith("http") and ".azurewebsites.net" in loc.split("/")[2]:
+        rest = loc.split("/", 3)
+        resp.headers["location"] = "/" + (rest[3] if len(rest) > 3 else "")
     p = request.url.path
     if not p.startswith("/api/") and "cache-control" not in resp.headers and (p.endswith((".js", ".css", ".html")) or "." not in p.rsplit("/", 1)[-1]):
         resp.headers["Cache-Control"] = "no-cache, must-revalidate"
