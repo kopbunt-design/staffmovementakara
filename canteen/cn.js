@@ -478,7 +478,7 @@ async function ordersPage() {
           <span class="small muted">${lb ? `${esc(lb.by_name || "")} · ${tsTH(lb.at).split(" ").slice(-1)[0]} น.` : "ยังไม่สั่ง"}</span></div>
           ${KS.filter(k => g.kinds.includes(k) || sum(g.id, k)).map(k => `<div class="ok"><div class="okh"><span class="tag t-${k === "aft" ? "akr" : k === "ot" ? "forgot" : "visit"}">${KTH[k]}</span><b>${sum(g.id, k)}</b>
             ${W() ? `<button class="btn btn-sm btn-ghost" data-ed="${g.id}" data-k="${k}">${sum(g.id, k) ? "แก้" : "+ เพิ่ม"}</button>` : ""}</div>
-            ${of(g.id, k).length ? `<ol>${of(g.id, k).map(o => `<li>${esc(o.name)}${o.emp_code ? ` <span class="muted small">${esc(o.emp_code)}</span>` : ""}${o.qty > 1 ? ` <b>× ${o.qty}</b>` : ""}${mOn(k) ? ` <span class="small" style="color:${o.menu ? "var(--navy-700,#1d4a8f)" : "#b26b00"}">· ${esc(o.menu || "ไม่ระบุเมนู")}</span>` : ""}${o.src === "hr" ? ` <span class="chip chip-gray" style="font-size:10.5px">HR</span>` : ""}</li>`).join("")}</ol>` : ""}</div>`).join("")}</div>`; }).join("")
+            ${of(g.id, k).length ? `<ol>${of(g.id, k).map(o => `<li>${esc(o.name)}${o.emp_code ? ` <span class="muted small">${esc(o.emp_code)}</span>` : ""}${o.qty > 1 ? ` <b>× ${o.qty}</b>` : ""}${o.note ? ` <span class="small" style="color:#8a5a00">📝 ${esc(o.note)}</span>` : ""}${mOn(k) ? ` <span class="small" style="color:${o.menu ? "var(--navy-700,#1d4a8f)" : "#b26b00"}">· ${esc(o.menu || "ไม่ระบุเมนู")}</span>` : ""}${o.src === "hr" ? ` <span class="chip chip-gray" style="font-size:10.5px">HR</span>` : ""}</li>`).join("")}</ol>` : ""}</div>`).join("")}</div>`; }).join("")
         || `<div class="empty">ยังไม่มีกลุ่มผู้สั่ง — เพิ่มที่ <a href="#/groups">กลุ่มผู้สั่ง · ลิงก์</a></div>`}</div></div></div>
     <div class="card mt"><div class="card-h"><div><div class="card-t">แม่ครัวเวร · เมนูของวัน</div><div class="card-s">กะบ่ายและ OT วางบิลในชื่อแม่ครัวเวรของวันนั้น · ชุดกะดึกวางบิลสหกรณ์ · เมนูขึ้นในหน้าสั่งของแผนก</div></div></div>
       <div class="card-b grid-f"><label class="fld"><span>แม่ครัวเวร (ผู้ขายใน Invoice Hub)</span><select class="inp" id="sCook" ${W() ? "" : "disabled"}>${cookOpts(sv.cook_id)}</select></label>
@@ -511,7 +511,8 @@ async function ordersPage() {
     toast("เปิดรับแล้ว", "success"); ordersPage(); });
   document.querySelectorAll("[data-ed]").forEach(a => a.onclick = () => editOrders(S.G.find(g => g.id === +a.dataset.ed), a.dataset.k, O));
   const lines = (k, withNames) => gs.map(g => { const os = of(g.id, k); const n = sum(g.id, k);
-    return n ? `- ${g.name} ${n} มื้อ${mOn(k) ? ` (${mSum(os)})` : ""}` + (withNames ? `\n${os.map(o => `   • ${o.name}${o.qty > 1 ? ` × ${o.qty}` : ""}`).join("\n")}` : "") : ""; }).filter(Boolean).join("\n");
+    return n ? `- ${g.name} ${n} มื้อ${mOn(k) ? ` (${mSum(os)})` : ""}` + (withNames ? `\n${os.map(o => `   • ${o.name}${o.qty > 1 ? ` × ${o.qty}` : ""}${o.note ? ` (${o.note})` : ""}`).join("\n")}`
+      : os.some(o => o.note) ? `\n${os.filter(o => o.note).map(o => `   📝 ${o.name}: ${o.note}`).join("\n")}` : "") : ""; }).filter(Boolean).join("\n");
   const mTot = k => mOn(k) && tot(k) ? `\n${CALC.menuCount(O.orders.filter(o => o.kind === k), mOpts).map(x => `   ${x.menu} ${x.n}`).join("\n")}` : "";
   const copy = s => navigator.clipboard.writeText(s).then(() => toast("คัดลอกแล้ว — วางใน LINE ได้เลย", "success"));
   $("#cpCook").onclick = () => copy(`📋 สั่งอาหาร ${dTH(S.od)}${sv.cook_id ? ` · ${vName(sv.cook_id)}` : ""}\n${mOpts.length ? `เมนู: ${mOpts.join(" / ")}\n` : ""}\n🍛 กะบ่าย รวม ${tot("aft")} มื้อ${mTot("aft")}\n${lines("aft")}\n\n🌙 OT รวม ${tot("ot")} มื้อ\n${lines("ot", true)}`);
@@ -520,11 +521,11 @@ async function ordersPage() {
     const wb = XLSX.utils.book_new();
     for (const k of KS) {
       const os = O.orders.filter(o => o.kind === k); if (!os.length) continue;
-      const aoa = [[`${KTH[k]} · ${dTH(S.od)}${k !== "night" && sv.cook_id ? ` · ${vName(sv.cook_id)}` : ""}`], [], ["ลำดับ", "กลุ่ม", "รหัส", "ชื่อ", "มื้อ", "ผู้สั่ง", ...(mOn(k) ? ["เมนู"] : [])]];
-      let i = 0; for (const g of gs) for (const o of of(g.id, k)) aoa.push([++i, g.name, o.emp_code || "", o.name, o.qty, o.by_name || "", ...(mOn(k) ? [o.menu || "ไม่ระบุ"] : [])]);
+      const aoa = [[`${KTH[k]} · ${dTH(S.od)}${k !== "night" && sv.cook_id ? ` · ${vName(sv.cook_id)}` : ""}`], [], ["ลำดับ", "กลุ่ม", "รหัส", "ชื่อ", "มื้อ", "ผู้สั่ง", ...(mOn(k) ? ["เมนู"] : []), "หมายเหตุ"]];
+      let i = 0; for (const g of gs) for (const o of of(g.id, k)) aoa.push([++i, g.name, o.emp_code || "", o.name, o.qty, o.by_name || "", ...(mOn(k) ? [o.menu || "ไม่ระบุ"] : []), o.note || ""]);
       aoa.push([], ["", "รวม", "", "", tot(k)]);
       if (mOn(k)) for (const x of CALC.menuCount(os, mOpts)) aoa.push(["", x.menu, "", "", x.n]);
-      const ws = XLSX.utils.aoa_to_sheet(aoa); ws["!cols"] = [{ wch: 6 }, { wch: 16 }, { wch: 14 }, { wch: 30 }, { wch: 6 }, { wch: 26 }, { wch: 24 }];
+      const ws = XLSX.utils.aoa_to_sheet(aoa); ws["!cols"] = [{ wch: 6 }, { wch: 16 }, { wch: 14 }, { wch: 30 }, { wch: 6 }, { wch: 26 }, { wch: 24 }, { wch: 30 }];
       XLSX.utils.book_append_sheet(wb, ws, KTH[k].slice(0, 31));
     }
     XLSX.writeFile(wb, `สั่งอาหาร ${S.od}.xlsx`);
@@ -550,7 +551,7 @@ function editOrders(g, k, O) {
     toast("บันทึกแล้ว", "success"); ordersPage();
   }, true);
   const draw = () => {
-    m.querySelector("#eRows").innerHTML = rows.map((r, i) => `<tr><td class="n muted">${i + 1}</td><td><b>${esc(r.name)}</b>${r.emp_code ? ` <span class="small muted">${esc(r.emp_code)}</span>` : ""}</td>
+    m.querySelector("#eRows").innerHTML = rows.map((r, i) => `<tr><td class="n muted">${i + 1}</td><td><b>${esc(r.name)}</b>${r.emp_code ? ` <span class="small muted">${esc(r.emp_code)}</span>` : ""}<input class="inp" data-nt="${i}" value="${esc(r.note || "")}" maxlength="300" placeholder="หมายเหตุ" style="height:28px;margin-top:4px;font-size:12.5px"></td>
       ${mOpts.length > 1 ? `<td style="width:170px"><select class="inp" data-mn="${i}" style="height:32px"><option value="">— เมนู —</option>${[...mOpts, ...(r.menu && !mOpts.includes(r.menu) ? [r.menu] : [])].map(o => `<option ${r.menu === o ? "selected" : ""}>${esc(o)}</option>`).join("")}</select></td>` : ""}
       <td style="width:90px"><input class="inp" type="number" min="1" max="200" value="${r.qty}" data-q="${i}" style="height:32px"></td>
       ${others.length ? `<td style="width:150px"><select class="inp" data-mv="${i}" style="height:32px"><option value="${k}">${KTH[k]}</option>${others.map(x => `<option value="${x}" ${r.kind === x ? "selected" : ""}>ย้ายไป ${KTH[x]}</option>`).join("")}</select></td>` : ""}
@@ -559,6 +560,7 @@ function editOrders(g, k, O) {
     m.querySelectorAll("[data-q]").forEach(x => x.onchange = () => { rows[+x.dataset.q].qty = Math.max(1, Math.min(200, +x.value || 1)); draw(); });
     m.querySelectorAll("[data-mv]").forEach(x => x.onchange = () => { rows[+x.dataset.mv].kind = x.value; draw(); });
     m.querySelectorAll("[data-mn]").forEach(x => x.onchange = () => { rows[+x.dataset.mn].menu = x.value || null; });
+    m.querySelectorAll("[data-nt]").forEach(x => x.oninput = () => { rows[+x.dataset.nt].note = x.value.trim() || null; });
     m.querySelectorAll("[data-x]").forEach(x => x.onclick = () => { rows.splice(+x.dataset.x, 1); draw(); });
   };
   const add = () => {

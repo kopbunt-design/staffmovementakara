@@ -329,6 +329,7 @@ the shop bills per period (1–15 / 16–end) from those. Must NOT import `js/ap
   (`expense-files` + `exp_files`) — the user wanted the afternoon/night summaries attached too. `cn_bills` links period+group → invoice;
   while that invoice is not cancelled/deleted, notices of that unit can't be voided, orders/cook of those days can't change.
 - **Afternoon menu per person** (user 2026-12-02): HR types the menu in separate boxes ("+ เพิ่มเมนูให้เลือก"; one box = one set, dishes joined with +, commas inside a box become +), stored one per line in `menu_aft`; the day's `menu_aft` split by comma/new line (`menuOpts` in canteen-calc.js) = choices; with 2+ choices each name on the order link gets menu buttons (`cn_orders.menu`, column added by `ensure`), unpicked = "ไม่ระบุเมนู" (save asks, not blocked). HR page / LINE text / Excel show counts per menu (`menuCount`). Only `MENU_KINDS = ["aft"]`.
+- **Per-person note** (user 2026-12-02): each name on the order link has a note box (`cn_orders.note`, ≤300 chars, e.g. ไม่เผ็ด); HR sees it in the list and edit dialog, the LINE text for the cook (📝 lines) and the Excel.
 - Unit word is **"มื้อ"** everywhere (user 2026-11-27, replaced "อิ่ม"; night sets may say "ชุด").
 - OT meals: ordered on the same group link (user: "เอามาจาก workflow ของระบบอื่น" read as reuse the afternoon-order workflow).
 

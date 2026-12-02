@@ -42,6 +42,8 @@ input:focus { outline: none; border-color: var(--navy); }
 .row .n { width: 26px; color: var(--ink-3); font-size: 13px; text-align: right; flex: none; }
 .row .nm { flex: 1; min-width: 0; } .row .nm small { display: block; color: var(--ink-3); font-size: 12px; }
 .row input.q { width: 64px; height: 36px; text-align: center; } .row .x { border: 0; background: none; color: var(--ink-3); font-size: 20px; cursor: pointer; width: 34px; height: 34px; }
+.row input.nt { display: block; width: 100%; margin-top: 6px; height: 32px; padding: 0 10px; border: 1px dashed var(--line); border-radius: 8px; font: inherit; font-size: 13px; background: #FBFCFE; color: var(--ink); }
+.row input.nt:focus { border-style: solid; outline: none; border-color: var(--navy); background: #fff; } .row .nm small.ntv { color: #8a5a00; font-size: 12.5px; margin-top: 4px; }
 .mn { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
 .mn button { border: 1.5px solid var(--line); background: #fff; border-radius: 999px; padding: 4px 11px; font: inherit; font-size: 13px; color: var(--ink-2); cursor: pointer; }
 .mn button.on { background: var(--navy); border-color: var(--navy); color: #fff; font-weight: 600; }
@@ -68,6 +70,6 @@ input:focus { outline: none; border-color: var(--navy); }
 <div class="bar" id="bar" hidden><div class="in"><div class="t"><b id="tot">0</b> มื้อ<small id="totS"></small></div>
   <input id="by" placeholder="ชื่อผู้สั่ง" autocomplete="name"><button class="btn btn-p" id="save">บันทึก</button></div></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script type="module" src="/canteen/o.js?v=4"></script>
+<script type="module" src="/canteen/o.js?v=5"></script>
 </body>
 </html>

@@ -52,7 +52,8 @@ function draw() {
       <datalist id="ppl">${D.people.map(p => `<option value="${esc(p.name)} (${esc(p.code)})">`).join("")}</datalist>` : ""}
     ${pickMenu && rows.length ? `<div class="msum">${menuCount(rows, opts).map(x => `<span class="${x.menu === "ไม่ระบุเมนู" ? "warn" : ""}">${esc(x.menu)} <b>${x.n}</b></span>`).join("")}</div>` : ""}
     ${pickMenu && open ? `<div class="mhint">ติ๊กเมนูที่แต่ละคนต้องการ${rows.length > 1 ? ` · <a href="#" id="allM">ใช้เมนูเดียวกันทุกคน…</a>` : ""}</div>` : ""}
-    <div class="list">${rows.map((r, i) => `<div class="row"><span class="n">${i + 1}</span><div class="nm"><b>${esc(r.name)}</b>${r.emp_code ? `<small>${esc(r.emp_code)}</small>` : ""}${chips(r, i)}</div>
+    <div class="list">${rows.map((r, i) => `<div class="row"><span class="n">${i + 1}</span><div class="nm"><b>${esc(r.name)}</b>${r.emp_code ? `<small>${esc(r.emp_code)}</small>` : ""}${chips(r, i)}
+        ${open ? `<input class="nt" data-nt="${i}" value="${esc(r.note || "")}" maxlength="300" placeholder="หมายเหตุ (ถ้ามี) เช่น ไม่เผ็ด · ไม่ใส่ผัก · แพ้อาหารทะเล">` : r.note ? `<small class="ntv">📝 ${esc(r.note)}</small>` : ""}</div>
       ${open ? `<input class="q" type="number" min="1" max="200" value="${r.qty}" data-q="${i}" title="จำนวนมื้อ"><button class="x" data-x="${i}" aria-label="ลบ">×</button>` : `<b>${r.qty}</b>`}</div>`).join("")
       || `<div class="empty">ยังไม่มีรายชื่อ${open ? " — พิมพ์ชื่อด้านบน" : ""}</div>`}</div>
     ${open ? `<div class="tools"><button class="btn" id="copyY">ใช้รายชื่อจากวันก่อนหน้า</button><button class="btn" id="guest">+ แขก / ผู้รับเหมา (ใส่จำนวน)</button>${rows.length ? `<button class="btn" id="clr">ล้างทั้งหมด</button>` : ""}</div>` : ""}</div>`;
@@ -69,6 +70,8 @@ function draw() {
   $("#allM") && ($("#allM").onclick = e => { e.preventDefault();
     const v = prompt(`เมนูสำหรับทุกคนที่ยังไม่ได้เลือก — พิมพ์เลข\n${opts.map((o, i) => `${i + 1}. ${o}`).join("\n")}`); const o = opts[+v - 1];
     if (!o) return; for (const r of rows) if (!r.menu) r.menu = o; dirty = true; draw(); });
+  // หมายเหตุรายคน (user 2026-12-02) · ไม่วาดใหม่ตอนพิมพ์ กันเคอร์เซอร์หลุด
+  document.querySelectorAll("[data-nt]").forEach(b => b.oninput = () => { rows[+b.dataset.nt].note = b.value.trim() || null; dirty = true; $("#save").disabled = false; });
   document.querySelectorAll("[data-q]").forEach(b => b.onchange = () => { rows[+b.dataset.q].qty = Math.max(1, Math.min(200, +b.value || 1)); dirty = true; draw(); });
   if (!open) return;
   const q = $("#q");
