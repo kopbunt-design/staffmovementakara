@@ -820,6 +820,28 @@ def cn_group_save(r, p_row, p_new_link=False):
 
 
 @fn
+def cn_group_cancel(r, p_id, p_on=False):
+    """ยกเลิกกลุ่ม (user 2026-12-02): ยังไม่เคยสั่ง = ลบทิ้ง · เคยสั่งแล้ว = ปิดใช้ (ลิงก์ใช้ไม่ได้ รายการเดิม/บิลยังอยู่) · p_on = เปิดใช้อีกครั้ง"""
+    _need(r, "page.canteen", "data.canteen.write")
+    g = r.rows(None, "SELECT id, name FROM dbo.cn_groups WHERE id = ?", int(p_id))
+    if not g:
+        raise E("ไม่พบกลุ่ม")
+    g = g[0]
+    if p_on:
+        r.cur.execute("UPDATE dbo.cn_groups SET active = 1, updated_at = ? WHERE id = ?", _now(), g["id"])
+        _log(r, None, "group", f"เปิดใช้กลุ่มผู้สั่ง {g['name']} อีกครั้ง")
+        return {"on": True}
+    n = r.val("SELECT COUNT(*) FROM dbo.cn_orders WHERE group_id = ?", g["id"]) or 0
+    if n:
+        r.cur.execute("UPDATE dbo.cn_groups SET active = 0, updated_at = ? WHERE id = ?", _now(), g["id"])
+        _log(r, None, "group", f"ปิดใช้กลุ่มผู้สั่ง {g['name']} (มีรายการสั่ง {n} รายการ เก็บไว้)")
+        return {"deleted": False, "orders": n}
+    r.cur.execute("DELETE FROM dbo.cn_groups WHERE id = ?", g["id"])
+    _log(r, None, "group", f"ลบกลุ่มผู้สั่ง {g['name']}")
+    return {"deleted": True}
+
+
+@fn
 def cn_month(r, p_ym):
     """ปฏิทินเดือน: แม่ครัวเวร เมนู ยอดสั่งต่อวัน/ประเภท"""
     _need(r, "page.canteen")

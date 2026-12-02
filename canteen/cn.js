@@ -586,13 +586,20 @@ async function groupsPage() {
     <div class="notice" style="margin-bottom:14px">${I.info}<div>แผนกสั่งผ่านลิงก์แล้ว รายชื่อขึ้นที่เมนู <a href="#/orders"><b>สั่งอาหาร · แม่ครัวเวร</b></a> ทันที (เลือกวัน · แก้/เพิ่ม/ลบรายชื่อได้ · โหลด Excel · คัดลอกส่งไลน์)</div></div>
     <div class="card"><div class="tbl-wrap"><table class="tbl"><thead><tr><th>กลุ่ม</th><th>ชื่อในใบ HRIN</th><th>สั่งได้</th><th>ผู้ประสานงาน</th><th>รายชื่อแนะนำจาก</th><th></th></tr></thead><tbody>
     ${S.G.map(g => `<tr class="${g.active ? "" : "zero"}"><td><b>${esc(g.name)}</b></td><td>${esc(g.en_name)}</td><td>${g.kinds.map(k => KTH[k]).join(", ")}</td><td>${esc(g.coord || "")}</td>
-      <td class="small">${esc(g.depts.join(", "))}</td><td class="r" style="white-space:nowrap"><button class="btn btn-sm" data-cp="${g.id}">${I.copy}ลิงก์</button>${W() ? ` <button class="btn btn-sm btn-ghost" data-ge="${g.id}">แก้</button>` : ""}</td></tr>`).join("")
+      <td class="small">${esc(g.depts.join(", "))}</td><td class="r" style="white-space:nowrap"><button class="btn btn-sm" data-cp="${g.id}">${I.copy}ลิงก์</button>${W() ? ` <button class="btn btn-sm btn-ghost" data-ge="${g.id}">แก้</button>${g.active ? ` <button class="btn btn-sm btn-ghost" data-gx="${g.id}" style="color:var(--red-600,#c2362b)">ยกเลิก</button>` : ` <button class="btn btn-sm btn-ghost" data-gon="${g.id}">เปิดใช้</button>`}` : ""}</td></tr>`).join("")
       || `<tr><td colspan="6" class="empty">ยังไม่มีกลุ่ม — เริ่มจากกลุ่มที่สั่งในไลน์ “อาหารกะบ่าย” เช่น Supply, Process, Gold Room, Maintenance, Project</td></tr>`}</tbody></table></div></div>
     <datalist id="dl">${depts.map(d => `<option value="${esc(d)}">`).join("")}</datalist>`);
   document.querySelectorAll("[data-cp]").forEach(b => b.onclick = () => { const g = S.G.find(x => x.id === +b.dataset.cp);
     navigator.clipboard.writeText(`ลิงก์สั่งอาหาร (กะบ่าย / OT / กะดึก) ของ ${g.name}\n${g.url}\nสั่งได้ถึง: กะบ่าย ${S.B.billing.cutoff.aft} น. · OT ${S.B.billing.cutoff.ot} น. · กะดึก ${S.B.billing.cutoff.night} น. ของวันนั้น`)
       .then(() => toast("คัดลอกลิงก์ + ข้อความแล้ว", "success")); });
   document.querySelectorAll("[data-ge]").forEach(b => b.onclick = () => groupModal(S.G.find(x => x.id === +b.dataset.ge)));
+  // ยกเลิกกลุ่ม: ไม่เคยสั่ง = ลบ · เคยสั่ง = ปิดใช้ (ลิงก์ใช้ไม่ได้ รายการเดิมยังอยู่) — user 2026-12-02
+  document.querySelectorAll("[data-gx]").forEach(b => b.onclick = async () => { const g = S.G.find(x => x.id === +b.dataset.gx);
+    if (!confirm(`ยกเลิกกลุ่ม “${g.name}”?\nลิงก์สั่งอาหารของกลุ่มนี้จะใช้ไม่ได้ทันที\n(ถ้ายังไม่เคยสั่ง ระบบลบกลุ่มทิ้ง · ถ้าเคยสั่งแล้ว เก็บรายการเดิมไว้และปิดใช้กลุ่ม)`)) return;
+    try { const x = await rpc("cn_group_cancel", { p_id: g.id }); toast(x.deleted ? "ลบกลุ่มแล้ว" : `ปิดใช้กลุ่มแล้ว · เก็บรายการสั่งเดิม ${x.orders} รายการไว้`, "success"); groupsPage(); }
+    catch (e) { toast(e.message, "error"); } });
+  document.querySelectorAll("[data-gon]").forEach(b => b.onclick = async () => {
+    try { await rpc("cn_group_cancel", { p_id: +b.dataset.gon, p_on: true }); toast("เปิดใช้กลุ่มแล้ว", "success"); groupsPage(); } catch (e) { toast(e.message, "error"); } });
   $("#gNew") && ($("#gNew").onclick = () => groupModal({ name: "", en_name: "", kinds: ["aft", "ot", "night"], depts: [], active: true }));
 }
 function groupModal(g) {
