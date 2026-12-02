@@ -155,7 +155,8 @@ are placeholder menu items. Not to be confused with `fund.html` (public employee
   currentUser, esc, notify, toast, userRole — **if any file in that import tree adds another name imported from app.js,
   add it to the shim or the page fails to load**). `.fx-legacy` rules at the end of `fx.css` restyle the HR classes.
   HR app `navigate("fundforms")` redirects to `/fund/?fund=<id>#/forms` (bell / e-mail / tasks deep links keep working).
-- "Smart bridge" (`bridgeData` in fx.js): accepted/approved PVD applications not yet in the register → "ลงทะเบียนจาก
+- "Smart bridge" (`bridgeData` in fx.js; picks the latest accepted request **per topic** — apply / rate / policy — per person, since
+  HR Self-Service sends them as separate requests; tested by `test/fund-bridge.test.js`, 2026-12-02): accepted/approved PVD applications not yet in the register → "ลงทะเบียนจาก
   ใบสมัคร" (drawer pre-filled: status pending, rate, policy); approved rate-change requests whose rate ≠ register → "ปรับ
   ตามคำขอ"; eligible-not-registered people show "เชิญแล้ว" or "ส่งคำเชิญสมัคร" (opens the invite dialog pre-filled).
 Rules and data are described below.
@@ -351,7 +352,7 @@ business refusals come back as `{blocked}` / `{expired}`, never errors, so guard
 - ล.ย.01 items and caps (`LY_ITEMS` in `js/annual-calc.js`) follow tax year 2569 (researched 2026-12-02, Krungsri/Thairath
   summaries of RD rules); HR switches items off per year in settings (`ly_off`) instead of editing code. Every claimed item needs
   ≥1 file (images shrunk to JPEG ≤2200px in the browser, PDF ≤10 MB) → blob container `annual-files` (no storage policy = only
-  signed links from `af_get`). Guide page `#guide` in the portal lists what to attach per item.
+  signed links from `af_get`). The attachment guide sits inside the ล.ย.01 page as a collapsible section (user 2026-12-02: moved in from a separate home-page button).
 - Files: `connect/index.html` + `me.js` + `pc.css` (portal), `connect/hr.html` + `hr.js` (HR, perms `page.annual` ← page.fundforms,
   `data.annual.write` ← data.fundforms.write; HR app `navigate("annual")` redirects), `connect/doc.js` (A4 FM-028 / ล.ย.01),
   `azure-app/annual.py` (tables `af_*`), tests `test/annual.test.js`.

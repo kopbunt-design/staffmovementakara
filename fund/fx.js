@@ -76,16 +76,26 @@ async function loadForms() {
 // สะพานใบสมัคร ↔ ทะเบียน: ใบสมัคร PVD ที่ HR รับเรื่องแล้วแต่ยังไม่ลงทะเบียน · คำขอเปลี่ยนอัตรา/แผนที่ทะเบียนยังไม่ตรง
 const DONE = new Set(["accepted", "received", "approved", "sent"]);
 function bridgeData() {
-  const latest = new Map();
-  for (const x of S.subs) if (x.form_type === "pvd" && DONE.has(x.status) && !latest.has(x.emp_code)) latest.set(x.emp_code, x);
+  // ฉบับล่าสุด "ต่อเรื่อง" ต่อคน — HR Self-Service (/connect, 2026-12-02) ส่งสมัคร / อัตรา / ผู้รับผลประโยชน์ เป็นคนละคำขอ
+  // ถ้าดูแค่ฉบับล่าสุดของคน คำขอเปลี่ยนอัตราจะถูกคำขอเปลี่ยนผู้รับผลประโยชน์ที่ส่งทีหลังบังไป (S.subs เรียงใหม่ → เก่า)
+  const pick = new Map(), key = (c, k) => `${c}|${k}`;
+  for (const x of S.subs) {
+    if (x.form_type !== "pvd" || !DONE.has(x.status)) continue;
+    const req = new Set(x.payload?.requests || []);
+    for (const [k, on] of [["apply", req.has("apply")], ["rate", req.has("apply") || req.has("rate")], ["policy", req.has("apply") || req.has("policy")]])
+      if (on && !pick.has(key(x.emp_code, k))) pick.set(key(x.emp_code, k), x);
+  }
   const apply = [], rate = [], policy = [], blocked = [];
-  for (const x of latest.values()) {
-    const p = x.payload || {}, req = new Set(p.requests || []), m = mem(x.emp_code), r = p.rate ? Math.round(Number(p.rate) * 100) / 10000 : null;
-    if (req.has("apply") && P.barred(m, S.E.get(x.emp_code), today())) blocked.push({ x });
-    else if (req.has("apply") && (!m || m.status === "declined")) apply.push({ x, rate: r, policy: p.policy || null });
+  const rateOf = x => x.payload?.rate ? Math.round(Number(x.payload.rate) * 100) / 10000 : null;
+  for (const code of new Set(S.subs.map(x => x.emp_code))) {
+    const m = mem(code), xa = pick.get(key(code, "apply")), xr = pick.get(key(code, "rate")), xp = pick.get(key(code, "policy"));
+    if (xa && P.barred(m, S.E.get(code), today())) blocked.push({ x: xa });
+    else if (xa && (!m || m.status === "declined")) apply.push({ x: xa, rate: rateOf(xa), policy: xa.payload?.policy || null });
     else if (m && m.status === "active") {
-      if ((req.has("apply") || req.has("rate")) && r && Math.abs(r - (m.emp_rate || 0)) > 1e-6) rate.push({ x, m, rate: r });
-      if ((req.has("apply") || req.has("policy")) && p.policy && p.policy !== m.policy && !m.policy) policy.push({ x, m, policy: p.policy });
+      const r = xr && rateOf(xr);
+      if (r && Math.abs(r - (m.emp_rate || 0)) > 1e-6) rate.push({ x: xr, m, rate: r });
+      const pol = xp?.payload?.policy;
+      if (pol && pol !== m.policy && !m.policy) policy.push({ x: xp, m, policy: pol });
     }
   }
   const invited = new Set(S.invites.filter(i => !i.cancelled && (i.forms || []).includes("pvd")).map(i => i.emp_code));

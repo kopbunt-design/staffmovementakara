@@ -44,7 +44,7 @@ function render() {
   const w = document.getElementById("pcWho");
   document.body.classList.toggle("is-auth", S.view === "login");
   w.innerHTML = S.me ? `<span>${esc(S.me.name)} · ${esc(S.me.emp_code)}</span><button data-act="logout">ออกจากระบบ</button>` : "";
-  const v = { login, home, guide, done: doneView, benef_co: benefForm, ly01: lyForm, pvd_apply: pvdForm, pvd_rate: pvdForm, pvd_benef: pvdForm }[S.view] || home;
+  const v = { login, home, done: doneView, benef_co: benefForm, ly01: lyForm, pvd_apply: pvdForm, pvd_rate: pvdForm, pvd_benef: pvdForm }[S.view] || home;
   $app.innerHTML = v();
   if (S.view in FORM_VIEWS) initPad();
 }
@@ -108,7 +108,6 @@ function home() {
   return `<section class="pc-hero"><div class="pc-hi"><i>${esc((first || "?").slice(0, 1))}</i>สวัสดี คุณ${esc(first)}</div>
       <h1>การอัปเดตข้อมูลประจำปี ${esc(me.settings.cycle)}</h1><p>กรุณาเลือกเรื่องที่ต้องการอัปเดต</p>${dueInfo()}</section>
     <div class="pc-list">${cards}</div>
-    <button class="pc-guide-link" data-act="guide"><span class="pc-ico">${I.book}</span><span>คู่มือแนบเอกสารลดหย่อนภาษี<small>ต้องแนบอะไรบ้าง · ถ่ายรูปอย่างไรให้ HR ตรวจผ่าน</small></span><span style="margin-left:auto">→</span></button>
     <div class="pc-note"><span class="bang">!</span><div><div class="lbl">หมายเหตุ</div>
       <div class="txt">${noteHTML(me.settings.aia_note)}</div>${me.settings.contact && !/ติดต่อ/.test(me.settings.aia_note) ? `<div class="ct">${esc(me.settings.contact)}</div>` : ""}</div></div>`;
 }
@@ -290,7 +289,11 @@ function lyForm() {
   const d = S.d.ly01, me = S.me;
   const est = A.lyEstimate(lyPayload(d), off());
   return `${formHead("ly01", `ปีภาษี ${esc(me.settings.cycle)}`)}
-    <div class="pc-banner info"><div><b>ใช้แจ้งให้บริษัทหักภาษี ณ ที่จ่ายจากเงินเดือนให้ถูกต้อง</b>ทุกรายการที่ขอใช้สิทธิ์ต้องแนบหลักฐาน · ไม่แน่ใจว่าต้องแนบอะไร ดู <a href="#" data-act="guide">คู่มือ</a></div></div>
+    <div class="pc-gd ${S.gOpen ? "open" : ""}" id="pcGuide">
+      <button type="button" class="pc-gd-h" data-act="gtog" aria-expanded="${S.gOpen ? "true" : "false"}"><span class="pc-ico">${I.book}</span>
+        <span class="t"><b>คู่มือแนบเอกสารลดหย่อน</b><small>ทุกรายการที่ขอใช้สิทธิ์ต้องแนบหลักฐาน · ดูว่าต้องแนบอะไร และถ่ายรูปอย่างไรให้ HR ตรวจผ่าน</small></span>
+        <span class="chev">${S.gOpen ? "ปิด ▴" : "เปิดอ่าน ▾"}</span></button>
+      ${S.gOpen ? `<div class="pc-gd-b">${guideBody()}<button type="button" class="pc-btn ghost block" data-act="gtog" style="margin-top:14px">ปิดคู่มือ แล้วกรอกต่อ ▴</button></div>` : ""}</div>
     <div class="pc-sec"><h3><span class="n">1</span>ข้อมูลผู้มีเงินได้</h3>
       <div class="pc-grid"><label class="pc-f"><span>ชื่อ-นามสกุล</span><input class="pc-i" value="${esc(me.name)}" disabled></label>
         <label class="pc-f"><span>เลขประจำตัวผู้เสียภาษี (เลขบัตรประชาชน 13 หลัก)</span><input class="pc-i" data-lt="tax_id" inputmode="numeric" maxlength="17" value="${esc(d.tax_id)}" placeholder="${esc(d.tax_masked ? `เว้นว่าง = ใช้เลขเดิม ${d.tax_masked}` : "x-xxxx-xxxxx-xx-x")}"></label></div>
@@ -310,21 +313,21 @@ function lyForm() {
 }
 
 // ---------------------------------------------------------------- คู่มือ
-function guide() {
+// คู่มืออยู่ในหน้า ล.ย.01 เป็นส่วนพับ/กาง (user 2026-12-02: "เอาไปใส่ด้านใน") — เดิมเป็นปุ่มแยกที่หน้าแรก
+function guideBody() {
   const rows = A.LY_GROUPS.map(g => `<tr class="g"><td colspan="2">${esc(g.title)}</td></tr>` + A.LY_ITEMS.filter(x => x.g === g.key && !off().includes(x.key))
     .map(x => `<tr><td>${esc(x.label)}<span class="cap">${esc(x.cap)}</span></td><td>${x.docs.length ? x.docs.map(esc).join("<br>") : `<span style="color:var(--ok)">ไม่ต้องแนบ — ${esc(x.note)}</span>`}</td></tr>`).join("")).join("");
-  return `<button class="pc-back" data-act="${S.d.ly01 ? "back_ly" : "home"}">${I.back} ${S.d.ly01 ? "กลับไปกรอก ล.ย.01" : "กลับหน้าหลัก"}</button>
-    <div class="pc-fh"><span class="pc-ico">${I.book}</span><div><h2>คู่มือแนบเอกสารลดหย่อนภาษี</h2><div class="pc-card-s">แบบแจ้งรายการเพื่อการหักลดหย่อน (ล.ย.01) · ปีภาษี ${esc(S.me?.settings?.cycle || "")}</div></div></div>
-    <div class="pc-sec"><h3>ทำอย่างไร</h3><ol class="pc-steps">
+  return `
+    <div class="pc-gd-s"><h4>ทำอย่างไร</h4><ol class="pc-steps">
       <li><div><b>เตรียมเอกสาร</b><br>ดูตารางด้านล่างว่ารายการที่จะใช้สิทธิ์ต้องแนบอะไร — ถ่ายรูปหรือสแกนไว้ในมือถือ</div></li>
       <li><div><b>กรอก ล.ย.01</b><br>แตะรายการที่ใช้สิทธิ์ กรอกจำนวนเงินที่จ่ายหรือคาดว่าจะจ่ายทั้งปี แล้วกด “แนบไฟล์” ใต้รายการนั้น (แนบได้หลายไฟล์)</div></li>
       <li><div><b>เซ็นชื่อแล้วส่ง</b><br>HR ตรวจหลักฐานแล้วนำไปคำนวณภาษีหัก ณ ที่จ่ายรายเดือน — ถ้าไม่ครบ HR ส่งกลับให้แก้ในหน้านี้</div></li>
       <li><div><b>มีอะไรเปลี่ยนระหว่างปี</b><br>(แต่งงาน มีบุตร ซื้อประกันเพิ่ม) แจ้งใหม่ได้ ฉบับล่าสุดมีผล</div></li></ol></div>
-    <div class="pc-sec"><h3>ถ่ายรูปเอกสารให้ตรวจผ่าน</h3><div class="pc-do">
+    <div class="pc-gd-s"><h4>ถ่ายรูปเอกสารให้ตรวจผ่าน</h4><div class="pc-do">
       <div class="y"><b>✓ ควรทำ</b><ul><li>ถ่ายให้เห็นทั้งแผ่น ตัวหนังสืออ่านออก</li><li>เห็นชื่อผู้มีเงินได้ / ผู้เอาประกัน และปีที่จ่าย</li><li>เอกสารหลายหน้า แนบทุกหน้า หรือรวมเป็น PDF</li><li>สำเนาบัตร/ทะเบียน เขียน “ใช้เพื่อการลดหย่อนภาษีเท่านั้น” แล้วเซ็นรับรอง</li></ul></div>
       <div class="n"><b>✕ หลีกเลี่ยง</b><ul><li>รูปเบลอ มืด มีแสงสะท้อน ถูกตัดขอบ</li><li>ใบเสนอราคา / ตารางผลประโยชน์ (ไม่ใช่หลักฐานการจ่าย)</li><li>ไฟล์ที่ต้องใส่รหัสผ่านเปิด</li><li>ไฟล์ใหญ่เกิน 10 MB (รูปจากมือถือระบบย่อให้อัตโนมัติ)</li></ul></div></div>
       <p style="margin:12px 0 0;font-size:13.5px">รับไฟล์ PDF, JPG, PNG · หนังสือรับรองการชำระเบี้ยประกัน/หน่วยลงทุนขอได้จากแอปหรือเว็บไซต์ของบริษัทประกัน/บลจ. · แบบ ล.ย.03 / ล.ย.04 ดาวน์โหลดได้จากเว็บไซต์กรมสรรพากร (rd.go.th) · เงินบริจาคผ่าน e-Donation ตรวจได้ที่ระบบ My Tax Account ของกรมสรรพากร</p></div>
-    <div class="pc-sec"><h3>แต่ละรายการต้องแนบอะไร</h3><table class="pc-tbl">${rows}</table>
+    <div class="pc-gd-s"><h4>แต่ละรายการต้องแนบอะไร</h4><table class="pc-tbl">${rows}</table>
       <p style="margin:12px 0 0;font-size:12.5px;color:var(--ink-3)">วงเงินสรุปจากประกาศปีภาษี 2569 — กรมสรรพากรอาจปรับในปีถัดไป HR จะแจ้งถ้ามีเปลี่ยนแปลง · ค่าลดหย่อนส่วนตัว 60,000 บาท ระบบใส่ให้ทุกคนแล้ว</p></div>`;
 }
 
@@ -432,8 +435,7 @@ document.addEventListener("click", e => {
   if (a === "pweye" || a === "pwalpha") { S.pw = pinVal(); S.code = document.querySelector("[name=code]")?.value || S.code;
     if (a === "pweye") S.pwShow = !S.pwShow; else S.pwAlpha = !S.pwAlpha; render(); return; }
   if (a === "home") { e.preventDefault(); return go("home"); }
-  if (a === "guide") { e.preventDefault(); return go("guide"); }
-  if (a === "back_ly") return go("ly01");
+  if (a === "gtog") { S.gOpen = !S.gOpen; render(); if (S.gOpen) document.getElementById("pcGuide")?.scrollIntoView({ behavior: "smooth", block: "start" }); return; }
   if (a === "open") return openForm(b.dataset.f);
   if (a === "print") return printSub(b.dataset.id);
   if (a === "submit") return submit();
