@@ -453,6 +453,9 @@ async function ordersPage() {
   const sum = (g, k) => of(g, k).reduce((s, o) => s + o.qty, 0);
   const tot = k => O.orders.filter(o => o.kind === k).reduce((s, o) => s + o.qty, 0);
   const dayN = d => C.filter(x => x.d === d).reduce((s, x) => s + x.n, 0);
+  const shut = d => C.filter(x => x.d === d && x.closed).map(x => x.kind);   // HR ปิดรับไว้ (user 2026-12-02)
+  const ahead = span.filter(d => d > t && shut(d).length);
+  const cutTxt = k => S.B.billing.cutoff[k] ? `ปิดรับอัตโนมัติ ${S.B.billing.cutoff[k]} น.` : "HR กดปิดรับเอง";
   const P = S.B.billing.prices, KS = ["aft", "ot", "night"];
   const mOpts = CALC.menuOpts(sv.menu_aft), mOn = k => CALC.MENU_KINDS.includes(k) && mOpts.length > 1;   // เมนูรายคน (กะบ่าย) user 2026-12-02
   const mSum = rows => CALC.menuCount(rows, mOpts).map(x => `${x.menu} ${x.n}`).join(" · ");
@@ -460,9 +463,12 @@ async function ordersPage() {
   render(`${head(`สั่งอาหาร · ${wd(S.od)}`, dTH(S.od), "รายชื่อที่แต่ละกลุ่มสั่งผ่านลิงก์ขึ้นที่นี่ทันที · HR แก้ได้ทุกเมื่อ (แม้เลยเวลาปิดรับ) จนกว่าจะออก HRIN ของรอบนั้น",
       `<div class="dnav"><button class="btn btn-sm" id="oPrev">${I.l}</button><input class="inp" type="date" id="oPick" value="${S.od}"><button class="btn btn-sm" id="oNext">${I.r}</button></div>
        <button class="btn" id="roster">ตารางแม่ครัวเวร</button>`)}
-    <div class="dstrip">${span.map(d => `<a class="dchip ${d === S.od ? "on" : ""} ${d === t ? "today" : ""}" href="#/orders/${d}"><small>${d === t ? "วันนี้" : wd(d).slice(0, 2)}</small><b>${+d.slice(8, 10)}</b><i>${dayN(d) ? dayN(d) + " มื้อ" : "—"}</i></a>`).join("")}</div>
-    <div class="kpis">${KS.map(k => `<div class="kpi"><div><div class="kpi-l">${KTH[k]} · ${P[k]} บาท · ปิดรับ ${esc(S.B.billing.cutoff[k])} น.</div>
-      <div class="kpi-v">${tot(k)} <small style="font-size:14px">มื้อ</small></div><div class="kpi-d">฿${money(tot(k) * P[k])} · ${O.passed[k] ? "ปิดรับแล้ว (HR ยังแก้ได้)" : "ยังเปิดรับ"}</div>
+    <div class="dstrip">${span.map(d => `<a class="dchip ${d === S.od ? "on" : ""} ${d === t ? "today" : ""}" href="#/orders/${d}"><small>${d === t ? "วันนี้" : wd(d).slice(0, 2)}</small><b>${+d.slice(8, 10)}</b><i>${dayN(d) ? dayN(d) + " มื้อ" : "—"}${shut(d).length ? ` 🔒` : ""}</i></a>`).join("")}</div>
+    ${ahead.length && W() ? `<div class="notice gold" style="margin-top:12px">${I.info}<div style="flex:1">ปิดรับไว้ล่วงหน้า ${ahead.length} วัน: ${ahead.map(d => `${+d.slice(8, 10)} (${shut(d).map(k => KTH[k]).join(", ")})`).join(" · ")} — แผนกจะสั่งวันเหล่านี้ไม่ได้</div><button class="btn btn-sm" id="openAhead">เปิดรับทุกวันนี้</button></div>` : ""}
+    <div class="kpis">${KS.map(k => `<div class="kpi"><div><div class="kpi-l">${KTH[k]} · ${P[k]} บาท</div>
+      <div class="kpi-v">${tot(k)} <small style="font-size:14px">มื้อ</small></div><div class="kpi-d">฿${money(tot(k) * P[k])}</div>
+      <div class="gate ${O.passed[k] ? "off" : "on"}"><span>${O.passed[k] ? `🔒 ปิดรับแล้ว${O.gate[k] === "closed" ? " (HR ปิด)" : ""}` : `🟢 เปิดรับ${O.gate[k] === "open" ? " (HR เปิดต่อ)" : ""}`}<small>${O.gate[k] ? "" : O.passed[k] ? "เลยเวลาปิดรับ" : cutTxt(k)}</small></span>
+        ${W() ? `<button class="btn btn-sm" data-gate="${k}" data-st="${O.passed[k] ? "open" : "close"}">${O.passed[k] ? "เปิดรับ" : "ปิดรับเลย"}</button>${O.gate[k] ? `<a href="#" data-gate="${k}" data-st="auto" title="ยกเลิกที่ HR กด ให้เปิด/ปิดตามเวลาที่ตั้งไว้">ตามเวลา</a>` : ""}` : ""}</div>
       ${mOn(k) && tot(k) ? `<div class="kpi-d" style="margin-top:4px">${esc(mSum(O.orders.filter(o => o.kind === k)))}</div>` : ""}</div></div>`).join("")}</div>
     <div class="card mt"><div class="card-h"><div><div class="card-t">รายชื่อที่สั่ง · ${dTH(S.od)}</div><div class="card-s">กด “แก้” เพื่อเพิ่ม/ลบ/แก้จำนวน · ยังไม่มีรายการ = กลุ่มนั้นยังไม่สั่ง</div></div>
       <div class="fx-actions"><button class="btn btn-sm" id="cpCook">${I.copy}ข้อความส่งแม่ครัว</button><button class="btn btn-sm" id="cpNight">${I.copy}ข้อความส่งสหกรณ์ (กะดึก)</button>
@@ -476,24 +482,39 @@ async function ordersPage() {
         || `<div class="empty">ยังไม่มีกลุ่มผู้สั่ง — เพิ่มที่ <a href="#/groups">กลุ่มผู้สั่ง · ลิงก์</a></div>`}</div></div></div>
     <div class="card mt"><div class="card-h"><div><div class="card-t">แม่ครัวเวร · เมนูของวัน</div><div class="card-s">กะบ่ายและ OT วางบิลในชื่อแม่ครัวเวรของวันนั้น · ชุดกะดึกวางบิลสหกรณ์ · เมนูขึ้นในหน้าสั่งของแผนก</div></div></div>
       <div class="card-b grid-f"><label class="fld"><span>แม่ครัวเวร (ผู้ขายใน Invoice Hub)</span><select class="inp" id="sCook" ${W() ? "" : "disabled"}>${cookOpts(sv.cook_id)}</select></label>
-        <label class="fld"><span>เมนูกะบ่าย (ร้านแจ้ง · คั่นด้วย , = ให้เลือกรายคน)</span><input class="inp" id="sMa" value="${esc(sv.menu_aft || "")}" placeholder="เช่น แกงหมูมะเขือ, ไข่ดาว, ต้มฟักไก่" ${W() ? "" : "disabled"}></label>
+        <div class="fld mlist"><span>เมนูกะบ่าย · 1 ช่อง = 1 ชุด · ใส่ตั้งแต่ 2 ช่อง = ให้แต่ละคนเลือก</span><div id="mList"></div>
+          ${W() ? `<button class="btn btn-sm btn-ghost" id="mAdd" type="button">+ เพิ่มเมนูให้เลือก</button>` : ""}</div>
         <label class="fld"><span>ชุดอาหารแห้งกะดึก</span><input class="inp" id="sMn" value="${esc(sv.menu_night || "")}" placeholder="เช่น มาม่า + น้ำหวาน + ขนม" ${W() ? "" : "disabled"}></label>
         <label class="fld"><span>หมายเหตุถึงผู้สั่ง</span><input class="inp" id="sNote" value="${esc(sv.note || "")}" ${W() ? "" : "disabled"}></label>
-        <div class="fld"><span>ปิดรับก่อนเวลา</span><div>${KS.map(k => `<label style="margin-right:12px"><input type="checkbox" data-cl="${k}" ${(sv.closed || "").split(",").includes(k) ? "checked" : ""} ${W() ? "" : "disabled"}> ${KTH[k]}</label>`).join("")}</div></div>
         ${W() ? `<div style="display:flex;align-items:end;justify-content:flex-end"><button class="btn btn-p" id="sSave">บันทึก</button></div>` : ""}</div></div>`);
   $("#oPick").onchange = e => { if (e.target.value) location.hash = `#/orders/${e.target.value}`; };
   $("#oPrev").onclick = () => { location.hash = `#/orders/${addDay(S.od, -1)}`; };
   $("#oNext").onclick = () => { location.hash = `#/orders/${addDay(S.od, 1)}`; };
   $("#roster").onclick = () => rosterModal(S.od.slice(0, 7));
+  // เมนูกะบ่ายเป็นช่องๆ (user 2026-12-02) · เก็บเป็นบรรทัดละเมนูใน menu_aft · ในช่องเดียวกันใช้ + ต่อกับข้าว
+  let mv = mOpts.length ? [...mOpts] : [""];
+  const mDraw = () => { $("#mList").innerHTML = mv.map((v, i) => `<div class="mrow"><b>${mv.length > 1 ? i + 1 : ""}</b><input class="inp" data-mn="${i}" value="${esc(v)}" placeholder="${i ? "เมนูให้เลือกอีกชุด" : "เช่น แกงหน่อไม้ดอง + กุนเชียง + หมูทอดกระเทียม"}" ${W() ? "" : "disabled"}>${W() && mv.length > 1 ? `<button class="btn btn-sm btn-ghost" data-mx="${i}" type="button" aria-label="ลบ">×</button>` : ""}</div>`).join("");
+    document.querySelectorAll("[data-mn]").forEach(x => x.oninput = () => { mv[+x.dataset.mn] = x.value; });
+    document.querySelectorAll("[data-mx]").forEach(x => x.onclick = () => { mv.splice(+x.dataset.mx, 1); mDraw(); }); };
+  mDraw();
+  $("#mAdd") && ($("#mAdd").onclick = () => { mv.push(""); mDraw(); document.querySelector(`[data-mn="${mv.length - 1}"]`).focus(); });
   $("#sSave") && ($("#sSave").onclick = async () => {
-    await run(() => rpc("cn_service_save", { p_days: [S.od], p_row: { cook_id: $("#sCook").value || null, menu_aft: $("#sMa").value, menu_night: $("#sMn").value,
-      note: $("#sNote").value, closed: [...document.querySelectorAll("[data-cl]:checked")].map(x => x.dataset.cl) } }), "บันทึกแล้ว"); ordersPage(); });
+    const menu = mv.map(v => v.replace(/\s*[,，;]\s*/g, " + ").replace(/\s+/g, " ").trim()).filter(Boolean).join("\n");
+    await run(() => rpc("cn_service_save", { p_days: [S.od], p_row: { cook_id: $("#sCook").value || null, menu_aft: menu, menu_night: $("#sMn").value,
+      note: $("#sNote").value } }), "บันทึกแล้ว"); ordersPage(); });
+  document.querySelectorAll("[data-gate]").forEach(b => b.onclick = async e => { e.preventDefault();
+    await run(() => rpc("cn_order_gate", { p_days: [S.od], p_kind: b.dataset.gate, p_state: b.dataset.st }),
+      { close: "ปิดรับแล้ว — แผนกสั่ง/แก้ไม่ได้", open: "เปิดรับแล้ว — แผนกสั่งได้จนกว่า HR จะปิด", auto: "กลับไปเปิด/ปิดตามเวลาที่ตั้งไว้" }[b.dataset.st]); ordersPage(); });
+  $("#openAhead") && ($("#openAhead").onclick = async () => {
+    if (!confirm(`เปิดรับ ${ahead.length} วันที่ปิดไว้ล่วงหน้า?\n(กลับไปปิดรับตามเวลาที่ตั้งไว้ของแต่ละวัน)`)) return;
+    for (const k of KS) { const ds = ahead.filter(d => shut(d).includes(k)); if (ds.length) await run(() => rpc("cn_order_gate", { p_days: ds, p_kind: k, p_state: "auto" })); }
+    toast("เปิดรับแล้ว", "success"); ordersPage(); });
   document.querySelectorAll("[data-ed]").forEach(a => a.onclick = () => editOrders(S.G.find(g => g.id === +a.dataset.ed), a.dataset.k, O));
   const lines = (k, withNames) => gs.map(g => { const os = of(g.id, k); const n = sum(g.id, k);
     return n ? `- ${g.name} ${n} มื้อ${mOn(k) ? ` (${mSum(os)})` : ""}` + (withNames ? `\n${os.map(o => `   • ${o.name}${o.qty > 1 ? ` × ${o.qty}` : ""}`).join("\n")}` : "") : ""; }).filter(Boolean).join("\n");
   const mTot = k => mOn(k) && tot(k) ? `\n${CALC.menuCount(O.orders.filter(o => o.kind === k), mOpts).map(x => `   ${x.menu} ${x.n}`).join("\n")}` : "";
   const copy = s => navigator.clipboard.writeText(s).then(() => toast("คัดลอกแล้ว — วางใน LINE ได้เลย", "success"));
-  $("#cpCook").onclick = () => copy(`📋 สั่งอาหาร ${dTH(S.od)}${sv.cook_id ? ` · ${vName(sv.cook_id)}` : ""}\n${sv.menu_aft ? `เมนู: ${sv.menu_aft}\n` : ""}\n🍛 กะบ่าย รวม ${tot("aft")} มื้อ${mTot("aft")}\n${lines("aft")}\n\n🌙 OT รวม ${tot("ot")} มื้อ\n${lines("ot", true)}`);
+  $("#cpCook").onclick = () => copy(`📋 สั่งอาหาร ${dTH(S.od)}${sv.cook_id ? ` · ${vName(sv.cook_id)}` : ""}\n${mOpts.length ? `เมนู: ${mOpts.join(" / ")}\n` : ""}\n🍛 กะบ่าย รวม ${tot("aft")} มื้อ${mTot("aft")}\n${lines("aft")}\n\n🌙 OT รวม ${tot("ot")} มื้อ\n${lines("ot", true)}`);
   $("#cpNight").onclick = () => copy(`📋 ชุดอาหารแห้งกะดึก ${dTH(S.od)}${sv.menu_night ? ` (${sv.menu_night})` : ""}\nรวม ${tot("night")} ชุด\n${lines("night")}`);
   $("#xDay").onclick = () => {
     const wb = XLSX.utils.book_new();
@@ -591,7 +612,7 @@ async function groupsPage() {
       || `<tr><td colspan="6" class="empty">ยังไม่มีกลุ่ม — เริ่มจากกลุ่มที่สั่งในไลน์ “อาหารกะบ่าย” เช่น Supply, Process, Gold Room, Maintenance, Project</td></tr>`}</tbody></table></div></div>
     <datalist id="dl">${depts.map(d => `<option value="${esc(d)}">`).join("")}</datalist>`);
   document.querySelectorAll("[data-cp]").forEach(b => b.onclick = () => { const g = S.G.find(x => x.id === +b.dataset.cp);
-    navigator.clipboard.writeText(`ลิงก์สั่งอาหาร (กะบ่าย / OT / กะดึก) ของ ${g.name}\n${g.url}\nสั่งได้ถึง: กะบ่าย ${S.B.billing.cutoff.aft} น. · OT ${S.B.billing.cutoff.ot} น. · กะดึก ${S.B.billing.cutoff.night} น. ของวันนั้น`)
+    navigator.clipboard.writeText(`ลิงก์สั่งอาหาร (กะบ่าย / OT / กะดึก) ของ ${g.name}\n${g.url}\n${["aft", "ot", "night"].some(k => S.B.billing.cutoff[k]) ? `สั่งได้ถึง: ${["aft", "ot", "night"].map(k => `${KTH[k]} ${S.B.billing.cutoff[k] ? S.B.billing.cutoff[k] + " น." : "จนกว่า HR ปิดรับ"}`).join(" · ")} ของวันนั้น` : "สั่งได้จนกว่า HR ปิดรับของวันนั้น"}`)
       .then(() => toast("คัดลอกลิงก์ + ข้อความแล้ว", "success")); });
   document.querySelectorAll("[data-ge]").forEach(b => b.onclick = () => groupModal(S.G.find(x => x.id === +b.dataset.ge)));
   // ยกเลิกกลุ่ม: ไม่เคยสั่ง = ลบ · เคยสั่ง = ปิดใช้ (ลิงก์ใช้ไม่ได้ รายการเดิมยังอยู่) — user 2026-12-02
@@ -731,7 +752,7 @@ function settingsPage() {
       <label class="fld"><span>สำเนา (เช่น HR Team)</span><input class="inp" id="mCc" value="${esc(B.mail.cc || "")}" ${W() ? "" : "disabled"}></label></div></div>
     <div class="card mt"><div class="card-h"><div><div class="card-t">ราคา · เวลาปิดรับ · ผู้ขายในใบ HRIN</div><div class="card-s">รหัสผู้ขายตาม Invoice Hub · แม่ครัวกะบ่าย/OT ตั้งรายวันที่หน้า สั่งอาหาร</div></div></div>
       <div class="card-b grid-f">${["aft", "ot", "night"].map(k => `<label class="fld"><span>ราคา ${KTH[k]} (บาท)</span><input class="inp" type="number" data-pr="${k}" value="${B.billing.prices[k]}" ${W() ? "" : "disabled"}></label>
-        <label class="fld"><span>ปิดรับ ${KTH[k]} (เวลา ของวันนั้น)</span><input class="inp" data-co="${k}" value="${esc(B.billing.cutoff[k])}" placeholder="11:00" ${W() ? "" : "disabled"}></label>`).join("")}
+        <label class="fld"><span>ปิดรับ ${KTH[k]} (เวลา ของวันนั้น)</span><input class="inp" data-co="${k}" value="${esc(B.billing.cutoff[k])}" placeholder="ว่าง = HR กดปิดเอง" ${W() ? "" : "disabled"}></label>`).join("")}
         ${B.units.map(u => `<label class="fld"><span>ผู้ขายในใบ HRIN · ${esc(u.label)}</span><input class="inp" data-uv="${u.key}" value="${esc(B.billing.unit_vendor[u.key] || "")}" ${W() ? "" : "disabled"}></label>`).join("")}
         <label class="fld"><span>ผู้ขายชุดกะดึก</span><input class="inp" id="bNv" value="${esc(B.billing.night_vendor)}" ${W() ? "" : "disabled"}></label>
         <label class="fld"><span>รหัสบัญชี (cost code)</span><input class="inp" id="bCc" value="${esc(B.billing.cost_code)}" ${W() ? "" : "disabled"}></label></div></div>

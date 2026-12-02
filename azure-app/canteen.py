@@ -689,8 +689,8 @@ def cn_settings_save(r, p_units=None, p_mail=None, p_last=None, p_billing=None):
             if p_billing.get(k) is not None:
                 cur[k] = _s(p_billing[k], 60)
         for k, v in cur["cutoff"].items():
-            if not re.fullmatch(r"\d{1,2}:\d\d", str(v)):
-                raise E("เวลาปิดรับต้องเป็น ชั่วโมง:นาที เช่น 10:30")
+            if v and not re.fullmatch(r"\d{1,2}:\d\d", str(v)):
+                raise E("เวลาปิดรับต้องเป็น ชั่วโมง:นาที เช่น 10:30 (เว้นว่าง = HR กดปิดรับเอง)")
         _put(r, "billing", cur)
         _log(r, None, "settings", "แก้ราคา/เวลาปิดรับ/ผู้ขายในใบแจ้งหนี้")
     if p_units is not None:
@@ -720,7 +720,7 @@ def cn_settings_save(r, p_units=None, p_mail=None, p_last=None, p_billing=None):
 # ================================================================ สั่งอาหารกะบ่าย / OT / กะดึก ผ่านลิงก์ของกลุ่ม (user 2026-11-26)
 # กลุ่มผู้สั่ง (cn_groups) = แผนก/ส่วนงานที่สั่ง เช่น Supply, Process, Gold Room · ลิงก์ถาวรต่อกลุ่ม /canteen/o.html?t= (เปลี่ยนลิงก์ได้)
 # kind: aft = อาหารกะบ่าย (แม่ครัวเวรของวันนั้น) · ot = อาหาร OT (แม่ครัวเวร, 50) · night = ชุดอาหารแห้งกะดึก (สหกรณ์)
-# ปิดรับตามเวลา (billing.cutoff) ของวันนั้น · HR แก้ได้เสมอจนออก HRIN ของรอบนั้น
+# ปิดรับตามเวลา (billing.cutoff, ว่าง = ไม่ปิดเอง) หรือ HR กดปิด/เปิดรับรายวัน (cn_order_gate) · HR แก้รายชื่อได้เสมอจนออก HRIN ของรอบนั้น
 KINDS = {"aft": "อาหารกะบ่าย", "ot": "อาหาร OT", "night": "ชุดอาหารแห้งกะดึก"}
 BILLING_DEFAULT = {"unit_vendor": {"A1": "T0009", "A2": "T0009", "CN": "N0009"}, "unit_text": {"A1": "Canteen 1", "A2": "Canteen 2", "CN": "Chatree North"},
                    "night_vendor": "T0009", "prices": {"aft": 65, "ot": 50, "night": 65}, "cutoff": {"aft": "11:00", "ot": "15:00", "night": "15:00"},
@@ -768,11 +768,45 @@ def _order_locked(r, d, kind):
         raise E(f"รอบนี้ออก {b['inv_no'] or 'ร่าง HRIN'} แล้ว — ยกเลิกใบใน Invoice Hub ก่อนถ้าจะแก้")
 
 
-def _cutoff_passed(r, d, kind):
-    t = (_billing(r)["cutoff"].get(kind) or "23:59").split(":")
-    limit = datetime.fromisoformat(d) + timedelta(hours=int(t[0]), minutes=int(t[1]) if len(t) > 1 else 0)
-    closed = (r.val("SELECT closed FROM dbo.cn_service WHERE d = ?", d) or "")
-    return _bkk_now().replace(tzinfo=None) > limit or kind in closed.split(",")
+# HR เปิด/ปิดรับเองรายวัน (user 2026-12-02): cn_service.closed = "aft" ปิดแล้ว · "+aft" HR เปิดรับต่อแม้เลยเวลา · ไม่มี = ตามเวลา
+# เวลาปิดรับใน billing.cutoff ว่าง = ไม่ปิดอัตโนมัติ (HR กดปิดเอง)
+def _gate(closed, kind):
+    tok = (closed or "").split(",")
+    return "closed" if kind in tok else "open" if f"+{kind}" in tok else None
+
+
+def _cutoff_passed(r, d, kind, closed=False):
+    if closed is False:
+        closed = r.val("SELECT closed FROM dbo.cn_service WHERE d = ?", d)
+    g = _gate(closed, kind)
+    if g:
+        return g == "closed"
+    c = _billing(r)["cutoff"].get(kind) or ""
+    if not re.fullmatch(r"\d{1,2}:\d\d", c):
+        return False
+    h, m = c.split(":")
+    return _bkk_now().replace(tzinfo=None) > datetime.fromisoformat(d) + timedelta(hours=int(h), minutes=int(m))
+
+
+@fn
+def cn_order_gate(r, p_days, p_kind, p_state):
+    """HR ปิดรับ (close) / เปิดรับ (open) / กลับไปตามเวลา (auto) ของวันนั้น ทีละประเภท"""
+    _need(r, "page.canteen", "data.canteen.write")
+    kind, st = _s(p_kind, 6), _s(p_state, 6)
+    if kind not in KINDS or st not in ("close", "open", "auto"):
+        raise E("คำสั่งไม่ถูกต้อง")
+    days = sorted({_d(d) for d in (p_days if isinstance(p_days, list) else [p_days])})[:62]
+    for d in days:
+        if not r.val("SELECT COUNT(*) FROM dbo.cn_service WHERE d = ?", d):
+            r.cur.execute("INSERT INTO dbo.cn_service (d, by_name, at) VALUES (?, ?, ?)", d, _me(r), _now())
+        tok = [t for t in (r.val("SELECT closed FROM dbo.cn_service WHERE d = ?", d) or "").split(",") if t and t.lstrip("+") != kind]
+        if st != "auto":
+            tok.append(kind if st == "close" else f"+{kind}")
+        r.cur.execute("UPDATE dbo.cn_service SET closed = ?, by_name = ?, at = ? WHERE d = ?", ",".join(tok) or None, _me(r), _now(), d)
+    if days:
+        _log(r, days[0] if len(days) == 1 else None, "service",
+             f"{ {'close': 'ปิดรับ', 'open': 'เปิดรับ', 'auto': 'ปิดรับตามเวลา'}[st]} {KINDS[kind]} {len(days)} วัน ({days[0]}{' – ' + days[-1] if len(days) > 1 else ''})")
+    return len(days)
 
 
 def _put_orders(r, d, gid, kind, rows, src, who):
@@ -874,8 +908,6 @@ def cn_service_save(r, p_days, p_row):
         for k in ("menu_aft", "menu_night", "note"):
             if k in x:
                 r.cur.execute(f"UPDATE dbo.cn_service SET {k} = ? WHERE d = ?", _s(x[k], 1000), d)
-        if "closed" in x:
-            r.cur.execute("UPDATE dbo.cn_service SET closed = ? WHERE d = ?", ",".join(k for k in (x["closed"] or []) if k in KINDS) or None, d)
         r.cur.execute("UPDATE dbo.cn_service SET by_name = ?, at = ? WHERE d = ?", _me(r), _now(), d)
     if days:
         _log(r, days[0] if len(days) == 1 else None, "service", f"ตั้ง {', '.join(k for k in x)} {len(days)} วัน ({days[0]}{' – ' + days[-1] if len(days) > 1 else ''})")
@@ -893,7 +925,8 @@ def cn_orders_day(r, p_d):
     s = svc[0] if svc else {}
     if s:
         s["d"], s["at"] = str(s["d"])[:10], str(s["at"]) if s.get("at") else None
-    return {"d": d, "service": s, "orders": o, "passed": {k: _cutoff_passed(r, d, k) for k in KINDS}}
+    return {"d": d, "service": s, "orders": o, "passed": {k: _cutoff_passed(r, d, k) for k in KINDS},
+            "gate": {k: _gate(s.get("closed"), k) for k in KINDS}}
 
 
 @fn
@@ -901,8 +934,12 @@ def cn_orders_span(r, p_from, p_to):
     """ยอดสั่งต่อวัน/ประเภท ในช่วงวัน (แถบวันในหน้าสั่งอาหาร + เลขที่เมนู)"""
     _need(r, "page.canteen")
     f, t = _d(p_from), _d(p_to)
-    return [{"d": str(x["d"])[:10], "kind": x["kind"], "n": x["n"]}
-            for x in r.rows(None, "SELECT d, kind, SUM(qty) n FROM dbo.cn_orders WHERE d BETWEEN ? AND ? GROUP BY d, kind", f, t)]
+    out = [{"d": str(x["d"])[:10], "kind": x["kind"], "n": x["n"]}
+           for x in r.rows(None, "SELECT d, kind, SUM(qty) n FROM dbo.cn_orders WHERE d BETWEEN ? AND ? GROUP BY d, kind", f, t)]
+    # วันที่ HR ปิดรับไว้ (kind ที่ n = 0 → แถบวันแสดง 🔒) · กันกรณีติ๊กปิดล่วงหน้าโดยไม่ตั้งใจ
+    for x in r.rows(None, "SELECT d, closed FROM dbo.cn_service WHERE d BETWEEN ? AND ? AND closed IS NOT NULL", f, t):
+        out += [{"d": str(x["d"])[:10], "kind": k, "n": 0, "closed": True} for k in KINDS if _gate(x["closed"], k) == "closed"]
+    return out
 
 
 @fn
@@ -941,7 +978,8 @@ def cn_order_link_get(r, p_token):
                g["id"], days[0], days[-1])
     b = _billing(r)
     out_days = [{"d": d, "menu_aft": (svc.get(d) or {}).get("menu_aft"), "menu_night": (svc.get(d) or {}).get("menu_night"),
-                 "note": (svc.get(d) or {}).get("note"), "open": {k: not _cutoff_passed(r, d, k) for k in KINDS}} for d in days]
+                 "note": (svc.get(d) or {}).get("note"), "open": {k: not _cutoff_passed(r, d, k, (svc.get(d) or {}).get("closed")) for k in KINDS},
+                 "gate": {k: _gate((svc.get(d) or {}).get("closed"), k) for k in KINDS}} for d in days]
     depts = _j(g.get("depts"), [])
     ppl = []
     if depts:

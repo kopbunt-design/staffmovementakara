@@ -317,7 +317,7 @@ the shop bills per period (1–15 / 16–end) from those. Must NOT import `js/ap
   Supply, Process, Gold Room… — `en_name` goes into the HRIN OT line) each get a permanent link `canteen/o.html?t=` (public
   `cn_order_link_get` / `cn_order_link_decide`, HR can rotate it). Coordinators pick a day (yesterday … +7), see the menu, type names
   (suggestions = active employees of the group's departments/sections) or guests × qty, save; closed after `billing.cutoff` of that
-  day (default aft 11:00 — user 2026-11-27, OT 15:00, night 15:00) or when HR ticks "ปิดรับ". HR page `#/orders`: cook on duty + menus per day
+  day (default aft 11:00 — user 2026-11-27, OT 15:00, night 15:00; a blank time = no auto-close) or when HR closes it. **HR opens/closes each day per kind** (user 2026-12-02) with the buttons on the KPI cards of `#/orders` (`cn_order_gate`: `cn_service.closed` tokens `aft` = closed, `+aft` = kept open past the time, none = by time; "ตามเวลา" clears it) — not saved with the menu any more (the old "ปิดรับก่อนเวลา" checkbox got ticked on every day by accident, closing 3–9 Dec). Days closed ahead show 🔒 in the day strip and a banner "เปิดรับทุกวันนี้". HR page `#/orders`: cook on duty + menus per day
   (`cn_service`), month roster with "เติมตามเวร" rotation, per-group counts with editable name lists, copy-to-LINE text for the cook
   and the co-op. Prices aft 65 / OT 50 / night set 65 (settings).
 - **Period → draft HRIN** (`#/notices`, `cn_period` / `cn_invoice_make`): one draft per bill group — A1/A2 (vendor T0009, VAT 7 WHT 3),
@@ -328,7 +328,7 @@ the shop bills per period (1–15 / 16–end) from those. Must NOT import `js/ap
   needs a reason (the HRIN follows the daily notices). The page then attaches an Excel summary (per day + names) to the invoice
   (`expense-files` + `exp_files`) — the user wanted the afternoon/night summaries attached too. `cn_bills` links period+group → invoice;
   while that invoice is not cancelled/deleted, notices of that unit can't be voided, orders/cook of those days can't change.
-- **Afternoon menu per person** (user 2026-12-02): the day's `menu_aft` split by comma/new line (`menuOpts` in canteen-calc.js) = choices; with 2+ choices each name on the order link gets menu buttons (`cn_orders.menu`, column added by `ensure`), unpicked = "ไม่ระบุเมนู" (save asks, not blocked). HR page / LINE text / Excel show counts per menu (`menuCount`). Only `MENU_KINDS = ["aft"]`.
+- **Afternoon menu per person** (user 2026-12-02): HR types the menu in separate boxes ("+ เพิ่มเมนูให้เลือก"; one box = one set, dishes joined with +, commas inside a box become +), stored one per line in `menu_aft`; the day's `menu_aft` split by comma/new line (`menuOpts` in canteen-calc.js) = choices; with 2+ choices each name on the order link gets menu buttons (`cn_orders.menu`, column added by `ensure`), unpicked = "ไม่ระบุเมนู" (save asks, not blocked). HR page / LINE text / Excel show counts per menu (`menuCount`). Only `MENU_KINDS = ["aft"]`.
 - Unit word is **"มื้อ"** everywhere (user 2026-11-27, replaced "อิ่ม"; night sets may say "ชุด").
 - OT meals: ordered on the same group link (user: "เอามาจาก workflow ของระบบอื่น" read as reuse the afternoon-order workflow).
 
