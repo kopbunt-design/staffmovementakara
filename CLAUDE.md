@@ -331,6 +331,29 @@ the shop bills per period (1–15 / 16–end) from those. Must NOT import `js/ap
 - Unit word is **"มื้อ"** everywhere (user 2026-11-27, replaced "อิ่ม"; night sets may say "ชุด").
 - OT meals: ordered on the same group link (user: "เอามาจาก workflow ของระบบอื่น" read as reuse the afternoon-order workflow).
 
+## AKARA People Connect (`connect/`) — employee annual update at `/connect` (no Microsoft login)
+
+User, 2026-12-02 (layout from the user's mockup: numbered cards with "อัปเดต →", AIA note at the bottom). Employees log in with emp
+code + **last 5 ID digits** (from `af_ids` set by HR → `tax_people.tax_id` → `pvd_members.id_card` → `emp_contracts.id_card` →
+`fund_form_invite.id_last5`; HR page "เข้าระบบไม่ได้" lists who has none — new joiners not yet in ภ.ง.ด.1, foreigners) → 2-hour
+session token (`af_sessions`, sessionStorage). Public RPCs are `af_my_*` (`LINK_RPC` in `azure-app/web/js/supabase-config.js`);
+business refusals come back as `{blocked}` / `{expired}`, never errors, so guard doesn't count them as failures. Must NOT import `js/app.js`.
+- Five forms (order = user's mockup + PVD apply): `benef_co` company welfare beneficiaries (AKR-OHR-FM-028, 1–3 people = 100%) ·
+  `ly01` tax deductions + evidence files · `pvd_apply` / `pvd_rate` / `pvd_benef`. Signature on screen required for all.
+  Resubmitting = new row, the previous one `cancelled` (latest wins). Deadline `settings.deadline` (default **2026-12-20**, user)
+  closes everything automatically; HR can close single forms.
+- **PVD forms also insert a `fund_form_submission`** (form_type pvd, `invite_id` NULL, payload `source: people_connect`) so HR
+  continues in Akara Fund `#/forms` (accept → committee); status shown in People Connect is read from it. Who may press what =
+  `pvdGate` (js) / `pvd_gate` (py), same rules: apply only if never a member / declined and past probation (day 119); left the
+  fund while employed = never (user 2026-11-13); rate/beneficiary change only for members. Popup explains the block.
+- ล.ย.01 items and caps (`LY_ITEMS` in `js/annual-calc.js`) follow tax year 2569 (researched 2026-12-02, Krungsri/Thairath
+  summaries of RD rules); HR switches items off per year in settings (`ly_off`) instead of editing code. Every claimed item needs
+  ≥1 file (images shrunk to JPEG ≤2200px in the browser, PDF ≤10 MB) → blob container `annual-files` (no storage policy = only
+  signed links from `af_get`). Guide page `#guide` in the portal lists what to attach per item.
+- Files: `connect/index.html` + `me.js` + `pc.css` (portal), `connect/hr.html` + `hr.js` (HR, perms `page.annual` ← page.fundforms,
+  `data.annual.write` ← data.fundforms.write; HR app `navigate("annual")` redirects), `connect/doc.js` (A4 FM-028 / ล.ย.01),
+  `azure-app/annual.py` (tables `af_*`), tests `test/annual.test.js`.
+
 ## Personnel Action Form (`js/paf.js`, page `paf`, under งานเอกสาร HR)
 
 Form AKR-OHR-FM-031 Rev. 00 (user, 2026-10-16), A4 in `js/paf-doc.js` (pure, tested by `test/paf.test.js`; shared with the approver page, so no `js/app.js` imports). Layout follows HR's scanned form, but the HR/GM signature boxes are replaced by an approval log (step, Bangkok time, action, who, remark + status banner) styled like the AKARA Approval System printout; the employee acknowledgement is still signed by hand and HR records the date (`paf_ack`).

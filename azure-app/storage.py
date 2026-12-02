@@ -17,7 +17,7 @@ import time
 from urllib.parse import quote, urlencode
 
 ACCOUNT = os.environ.get("AZURE_STORAGE_ACCOUNT", "akarahr2")
-BUCKETS = ("movement-docs", "letter-assets", "expense-files", "doc-files")
+BUCKETS = ("movement-docs", "letter-assets", "expense-files", "doc-files", "annual-files")   # annual-files: People Connect — เปิดได้ผ่านลิงก์ลงชื่อจาก af_get เท่านั้น (allowed() ไม่มีกฎ = ปฏิเสธ)
 _svc = None
 
 

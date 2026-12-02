@@ -82,6 +82,14 @@ def dms_tables():
             cn.commit()
     except Exception:
         pass
+    try:                                              # People Connect (annual.py) — ตาราง + สิทธิ์ page.annual / data.annual.write
+        import annual
+        import rpc
+        with closing(db.connect(None, bypass=True)) as cn:
+            annual.ensure(rpc.R(cn, None))
+            cn.commit()
+    except Exception:
+        pass
 
 
 _ONCE = []
@@ -700,7 +708,7 @@ async def spa_fallback(request: Request, exc):
     path = request.url.path
     if path.startswith("/api/"):
         return JSONResponse({"detail": getattr(exc, "detail", "not found")}, 404)
-    for sub in ("expense", "uniform", "contract", "sub", "docs", "fund", "tax", "bonus", "canteen"):
+    for sub in ("expense", "uniform", "contract", "sub", "docs", "fund", "tax", "bonus", "canteen", "connect"):
         if path == f"/{sub}" or path.startswith(f"/{sub}/"):
             return FileResponse(SITE_DIR / sub / "index.html")
     return FileResponse(SITE_DIR / "index.html")

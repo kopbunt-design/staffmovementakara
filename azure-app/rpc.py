@@ -1392,3 +1392,8 @@ FUNCS.update(bonus.FUNCS)
 import canteen  # noqa: E402
 FUNCS.update(canteen.FUNCS)
 PUBLIC |= canteen.PUBLIC
+
+# ================================================================================ People Connect · อัปเดตข้อมูลประจำปี (annual.py)
+import annual  # noqa: E402
+FUNCS.update(annual.FUNCS)
+PUBLIC |= annual.PUBLIC

@@ -1,0 +1,646 @@
+"""
+AKARA People Connect (/connect) — พนักงานอัปเดตข้อมูลประจำปีเอง (user 2026-12-02)
+เข้าด้วยรหัสพนักงาน + เลขบัตรประชาชน 5 ตัวท้าย (ไม่ต้องมีบัญชี Microsoft) → ได้ session token 2 ชม.
+
+แบบฟอร์ม (กติกาฝั่งหน้าเว็บ js/annual-calc.js — ตรวจซ้ำที่นี่):
+  benef_co   ผู้รับผลประโยชน์สวัสดิการบริษัท กรณีเสียชีวิต (AKR-OHR-FM-028) — เก็บที่นี่ HR รับเรื่อง/ส่งกลับ
+  ly01       แบบแจ้งรายการเพื่อการหักลดหย่อน ล.ย.01 + ไฟล์หลักฐาน (blob container annual-files) — เก็บที่นี่
+  pvd_apply / pvd_rate / pvd_benef  → เขียนเป็นคำขอ fund_form_submission (form_type pvd, invite_id NULL) ด้วย
+             ให้ HR ทำต่อในหน้า Akara Fund #/forms เหมือนคำขอจาก fund.html (รับเรื่อง · ส่งกรรมการลงนาม · ปรับทะเบียน)
+             สถานะในหน้านี้อ่านจากคำขอนั้น
+ใครกดปุ่ม PVD ไหนได้ = pvdGate (เหมือน js/annual-calc.js) จากทะเบียน pvd_members:
+  สมัคร: ไม่เคยเป็นสมาชิก/เคยแจ้งไม่สมัคร และพ้นทดลองงาน (วันที่ 119) · ลาออกจากกองทุนแล้วสมัครใหม่ไม่ได้ (user 2026-11-13)
+  เปลี่ยนอัตรา/ผู้รับผลประโยชน์: สมาชิก (active / pending)
+เลขที่ใช้ยืนยันตัว (5 ตัวท้าย) หาตามลำดับ: HR ตั้งให้ (af_ids) → tax_people.tax_id → pvd_members.id_card →
+  emp_contracts.id_card → fund_form_invite.id_last5 · คนที่ไม่มีเลขเลย HR เห็นในหน้า "เข้าไม่ได้" แล้วตั้งให้
+ปิดรับอัตโนมัติหลังวันครบกำหนด (settings.deadline, ค่าเริ่มต้น 20 ธ.ค. 2569 — user 2026-12-02) · HR ปิด/เปิดรายฟอร์มได้
+
+ตาราง Azure-only (สร้างเองตอนใช้ครั้งแรก ไม่เปิด REST): af_sessions, af_attempt, af_submissions, af_files, af_ids,
+af_settings, af_log · สิทธิ์: page.annual (← page.fundforms), data.annual.write (← data.fundforms.write)
+ฟังก์ชันที่ไม่ต้อง login ขึ้นต้น af_my_ (LINK_RPC ใน web/js/supabase-config.js) — คืน None/ error = นับเป็นครั้งที่ผิด (guard)
+จึงคืนผลธุรกิจ (ปิดรับ / PVD ไม่ผ่าน) เป็น {"blocked": "..."} ไม่ใช่ error
+"""
+from __future__ import annotations
+
+import base64
+import json
+import re
+import secrets
+from datetime import datetime, timedelta, timezone
+
+from hooks import HookError as E
+
+FUNCS = {}
+PUBLIC = {"af_my_login", "af_my_get", "af_my_submit", "af_my_upload", "af_my_file_del", "af_my_logout"}
+BUCKET = "annual-files"
+
+
+def fn(f):
+    FUNCS[f.__name__] = f
+    return f
+
+
+_DDL = {
+    "af_sessions": """token NVARCHAR(80) NOT NULL PRIMARY KEY, emp_code NVARCHAR(40) NOT NULL, created_at DATETIMEOFFSET NOT NULL,
+        expires_at DATETIMEOFFSET NOT NULL""",
+    "af_attempt": "id BIGINT IDENTITY(1,1) NOT NULL PRIMARY KEY, emp_code NVARCHAR(40) NOT NULL, at DATETIMEOFFSET NOT NULL",
+    "af_submissions": """id BIGINT IDENTITY(1,1) NOT NULL PRIMARY KEY, cycle INT NOT NULL, form NVARCHAR(20) NOT NULL,
+        emp_code NVARCHAR(40) NOT NULL, emp_name NVARCHAR(200) NULL, department NVARCHAR(300) NULL, payload NVARCHAR(MAX) NULL,
+        status NVARCHAR(20) NOT NULL, hr_note NVARCHAR(1000) NULL, fund_sub_id BIGINT NULL, submitted_at DATETIMEOFFSET NOT NULL,
+        updated_at DATETIMEOFFSET NULL, updated_by_name NVARCHAR(200) NULL""",
+    "af_files": """id BIGINT IDENTITY(1,1) NOT NULL PRIMARY KEY, emp_code NVARCHAR(40) NOT NULL, cycle INT NOT NULL,
+        sub_id BIGINT NULL, item NVARCHAR(40) NOT NULL, name NVARCHAR(300) NULL, path NVARCHAR(400) NOT NULL,
+        ctype NVARCHAR(100) NULL, size INT NULL, uploaded_at DATETIMEOFFSET NOT NULL""",
+    "af_ids": """emp_code NVARCHAR(40) NOT NULL PRIMARY KEY, last5 NVARCHAR(10) NOT NULL, by_name NVARCHAR(200) NULL,
+        at DATETIMEOFFSET NULL""",
+    "af_settings": "k NVARCHAR(80) NOT NULL PRIMARY KEY, v NVARCHAR(MAX) NULL",
+    "af_log": """id BIGINT IDENTITY(1,1) NOT NULL PRIMARY KEY, at DATETIMEOFFSET NOT NULL, by_name NVARCHAR(200) NULL,
+        emp_code NVARCHAR(40) NULL, action NVARCHAR(40) NOT NULL, detail NVARCHAR(2000) NULL""",
+}
+PERMS = [("page.annual", "page", "People Connect · อัปเดตข้อมูลประจำปี", "ดูคำขอที่พนักงานส่ง (ผู้รับผลประโยชน์ · ล.ย.01 · กองทุน) (/connect/hr.html)", "page.fundforms"),
+         ("data.annual.write", "data", "จัดการ People Connect", "รับเรื่อง/ส่งกลับคำขอ ตั้งค่าเปิด-ปิดรับ ตั้งเลขยืนยันตัวให้พนักงาน", "data.fundforms.write")]
+FORMS = ["benef_co", "ly01", "pvd_apply", "pvd_rate", "pvd_benef"]
+PVD_REQ = {"pvd_apply": "apply", "pvd_benef": "beneficiary", "pvd_rate": "rate"}
+POLICIES = ("PF1103", "PF4103", "PF6103", "PFM103", "PF2103")
+LY_KEYS = {"spouse", "child", "child2", "prenatal", "parents", "disabled", "life", "spouse_life", "health", "parent_health", "pension",
+           "rmf", "nsf", "thaiesg", "esgx_ltf", "home_loan", "solar", "social_ent", "art", "donate_edu", "donate", "donate_party"}
+LY_MAX = {"prenatal": 60000, "life": 100000, "spouse_life": 10000, "health": 25000, "parent_health": 15000, "pension": 200000,
+          "rmf": 500000, "nsf": 30000, "thaiesg": 300000, "esgx_ltf": 50000, "home_loan": 100000, "solar": 200000,
+          "social_ent": 100000, "art": 100000, "donate_party": 10000}
+LY_COUNT = {"child", "child2", "disabled"}
+TYPES = {"application/pdf": "pdf", "image/jpeg": "jpg", "image/png": "png"}
+MAX_FILE = 10 * 1024 * 1024
+DEFAULTS = {"cycle": 2570, "deadline": "2026-12-20", "closed": [], "ly_off": [],
+            "contact": "ฝ่ายทรัพยากรบุคคล", "aia_note": "ผู้รับผลประโยชน์ประกันชีวิตกลุ่ม AIA กรุณาติดต่อฝ่ายทรัพยากรบุคคล"}
+_ready = False
+
+
+def ensure(r):
+    global _ready
+    if _ready:
+        return
+    for t, body in _DDL.items():
+        try:
+            r.cur.execute(f"IF OBJECT_ID('dbo.{t}') IS NULL CREATE TABLE dbo.{t} ({body})")
+        except Exception as e:
+            if "already" not in str(e).lower():
+                raise
+    for ix, sql in (("ix_af_sub_emp", "CREATE INDEX ix_af_sub_emp ON dbo.af_submissions (emp_code, cycle, form)"),
+                    ("ix_af_files_emp", "CREATE INDEX ix_af_files_emp ON dbo.af_files (emp_code, cycle)")):
+        r.cur.execute(f"IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = '{ix}') {sql}")
+    for key, cat, label, desc, grant in PERMS:
+        if r.val("SELECT COUNT(*) FROM dbo.permissions WHERE [key] = ?", key):
+            continue
+        r.cur.execute("INSERT INTO dbo.permissions ([key], category, label, description, sort_order) VALUES (?, ?, ?, ?, ?)",
+                      key, cat, label, desc, 28 if cat == "page" else 47)
+        for (role,) in r.cur.execute("SELECT role_key FROM dbo.role_permissions WHERE perm_key = ?", grant).fetchall():
+            r.cur.execute("INSERT INTO dbo.role_permissions (role_key, perm_key) VALUES (?, ?)", role, key)
+    _ready = True
+
+
+# ---------------------------------------------------------------- helpers
+def _now():
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+def _bkk_today():
+    return (datetime.now(timezone.utc) + timedelta(hours=7)).date().isoformat()
+
+
+def _s(v, n=None):
+    if v is None:
+        return None
+    v = re.sub(r"\s+", " ", str(v)).strip()
+    return (v[:n] if n else v) or None
+
+
+def _j(v):
+    try:
+        return json.loads(v) if isinstance(v, str) else v
+    except Exception:
+        return None
+
+
+def _num(v):
+    try:
+        return float(str(v if v is not None else "").replace(",", "") or 0)
+    except ValueError:
+        return -1
+
+
+def _me(r):
+    return r.val("SELECT TOP 1 COALESCE(NULLIF(name, N''), email) FROM dbo.user_roles WHERE user_id = ?", r.uid) or ""
+
+
+def _need(r, *perms):
+    ensure(r)
+    for p in perms:
+        if not r.has_perm(p):
+            raise E("ไม่มีสิทธิ์")
+
+
+def _log(r, code, action, detail, who):
+    r.cur.execute("INSERT INTO dbo.af_log (at, by_name, emp_code, action, detail) VALUES (?, ?, ?, ?, ?)",
+                  _now(), who, code, action, (detail or "")[:2000])
+
+
+def settings(r):
+    out = dict(DEFAULTS)
+    v = _j(r.val("SELECT v FROM dbo.af_settings WHERE k = 'main'"))
+    if isinstance(v, dict):
+        out.update({k: v[k] for k in DEFAULTS if k in v})
+    return out
+
+
+def _open(st, form):
+    if form in (st.get("closed") or []):
+        return False
+    return not st.get("deadline") or _bkk_today() <= st["deadline"]
+
+
+def valid_thai_id(p):
+    if not p or not re.fullmatch(r"[0-9]{13}", p):
+        return False
+    s = sum(int(p[i]) * (13 - i) for i in range(12))
+    return (11 - s % 11) % 10 == int(p[12])
+
+
+def _has(r, table, col=None):
+    return bool(r.val("SELECT COL_LENGTH(?, ?)", f"dbo.{table}", col) if col else r.val("SELECT OBJECT_ID(?)", f"dbo.{table}"))
+
+
+def _ids(r, code):
+    """(5 ตัวท้ายที่ใช้ยืนยันตัว, แหล่ง) — ไม่คืนเลขเต็ม"""
+    v = r.val("SELECT last5 FROM dbo.af_ids WHERE emp_code = ?", code)
+    if v:
+        return v.upper(), "hr"
+    for src, t, sql in (("tax", "tax_people", "SELECT TOP 1 tax_id FROM dbo.tax_people WHERE emp_code = ? AND LEN(tax_id) = 13"),
+                        ("pvd", "pvd_members", "SELECT TOP 1 id_card FROM dbo.pvd_members WHERE emp_code = ? AND LEN(id_card) = 13"),
+                        ("contract", "emp_contracts", "SELECT TOP 1 id_card FROM dbo.emp_contracts WHERE emp_code = ? AND LEN(id_card) = 13 ORDER BY created_at DESC")):
+        v = r.val(sql, code) if _has(r, t) else None
+        if v:
+            return v[-5:], src
+    v = r.val("""SELECT TOP 1 id_last5 FROM dbo.fund_form_invite WHERE UPPER(LTRIM(RTRIM(emp_code))) = ? AND id_last5 IS NOT NULL
+                 ORDER BY created_at DESC""", code) if _has(r, "fund_form_invite") else None
+    return (v, "invite") if v else (None, None)
+
+
+def _emp(r, code):
+    return r.row("employees", "UPPER(LTRIM(RTRIM(emp_code))) = ? AND status = N'Active'", code)
+
+
+def _pvd(r, code):
+    if not _has(r, "pvd_members"):
+        return None
+    nr = ", no_rejoin" if _has(r, "pvd_members", "no_rejoin") else ""
+    m = r.rows(None, f"SELECT status, emp_rate, policy, member_date{nr} FROM dbo.pvd_members WHERE emp_code = ?", code)
+    if not m:
+        return None
+    x = m[0]
+    return {"status": x["status"], "emp_rate": float(x["emp_rate"]) if x.get("emp_rate") is not None else None,
+            "policy": x.get("policy"), "member_date": str(x["member_date"])[:10] if x.get("member_date") else None,
+            "no_rejoin": bool(x.get("no_rejoin"))}
+
+
+def pvd_gate(form, pvd, join, today):
+    """เหมือน pvdGate ใน js/annual-calc.js — คืนข้อความถ้าส่งไม่ได้"""
+    st = (pvd or {}).get("status")
+    barred = bool((pvd or {}).get("no_rejoin")) or st == "left"
+    if form == "pvd_apply":
+        if st == "active":
+            return "ท่านเป็นสมาชิกกองทุนอยู่แล้ว"
+        if st == "pending":
+            return "ใบสมัครของท่านอยู่ระหว่างดำเนินการ"
+        if barred:
+            return "ท่านเคยลาออกจากกองทุนสำรองเลี้ยงชีพระหว่างเป็นพนักงาน สมัครใหม่ไม่ได้"
+        if join:
+            pe = (datetime.fromisoformat(str(join)[:10]) + timedelta(days=118)).date().isoformat()
+            if today < pe:
+                return f"สมัครได้ตั้งแต่พ้นทดลองงาน ({pe})"
+        return None
+    if form in ("pvd_benef", "pvd_rate") and st not in ("active", "pending"):
+        return "ท่านยังไม่ได้เป็นสมาชิกกองทุนสำรองเลี้ยงชีพ"
+    return None
+
+
+def benef_check(bs):
+    bs = [b for b in (bs or []) if isinstance(b, dict) and ((b.get("name") or "").strip() or (b.get("relation") or "").strip() or _num(b.get("percent")))]
+    if not 1 <= len(bs) <= 3:
+        return None, "ผู้รับผลประโยชน์ 1–3 คน"
+    out = []
+    for b in bs:
+        n, rel, pc = _s(b.get("name"), 200), _s(b.get("relation"), 60), _num(b.get("percent"))
+        if not n or not rel or pc <= 0:
+            return None, "กรอกชื่อ ความสัมพันธ์ และส่วนแบ่งให้ครบทุกคน"
+        out.append({"name": n, "relation": rel, "percent": pc})
+    if round(sum(b["percent"] for b in out), 2) != 100:
+        return None, "ส่วนแบ่งรวมกันต้องเท่ากับ 100%"
+    return out, None
+
+
+def _sig(p):
+    s = p.get("signature") or ""
+    if not re.fullmatch(r"data:image/png;base64,[A-Za-z0-9+/=]+", s) or len(s) > 300_000:
+        return None
+    return s
+
+
+# ---------------------------------------------------------------- session
+def _session(r, token):
+    ensure(r)
+    t = _s(token, 80)
+    if not t:
+        return None
+    s = r.rows(None, "SELECT emp_code FROM dbo.af_sessions WHERE token = ? AND expires_at > SYSDATETIMEOFFSET()", t)
+    if not s:
+        return None
+    e = _emp(r, s[0]["emp_code"])
+    return e
+
+
+def _name(e):
+    return " ".join(x for x in ((e.get("firstname_th") or "").strip(), (e.get("lastname_th") or "").strip()) if x)
+
+
+def _dept(e):
+    return " / ".join(x for x in ((e.get("division") or "").strip(), (e.get("department") or "").strip()) if x)
+
+
+def _mask(tid):
+    d = re.sub(r"\D", "", tid or "")
+    return f"x-xxxx-xxxxx-{d[10:12]}-{d[12:]}" if len(d) == 13 else ""
+
+
+def _my(r, e):
+    code = e["emp_code"].strip().upper()
+    st = settings(r)
+    subs = r.rows(None, "SELECT * FROM dbo.af_submissions WHERE emp_code = ? AND cycle = ? ORDER BY submitted_at DESC, id DESC", code, st["cycle"])
+    fund = {}
+    ids = [s["fund_sub_id"] for s in subs if s.get("fund_sub_id")]
+    if ids:
+        for x in r.rows(None, f"SELECT id, status, hr_note FROM dbo.fund_form_submission WHERE id IN ({','.join('?' * len(ids))})", *ids):
+            fund[x["id"]] = x
+    files = r.rows(None, "SELECT id, sub_id, item, name, size, ctype FROM dbo.af_files WHERE emp_code = ? AND cycle = ?", code, st["cycle"])
+    out = []
+    for s in subs:
+        f = fund.get(s.get("fund_sub_id")) or {}
+        status = f.get("status") or s["status"]
+        if s["status"] == "cancelled":
+            status = "cancelled"
+        p = _j(s.get("payload")) or {}
+        if s["form"] == "ly01":
+            p["tax_id_masked"] = _mask(p.pop("tax_id", ""))
+        out.append({"id": s["id"], "form": s["form"], "status": status, "hr_note": f.get("hr_note") if f else s.get("hr_note"),
+                    "submitted_at": str(s["submitted_at"]), "payload": p,
+                    "files": [x for x in files if x["sub_id"] == s["id"]]})
+    return {"emp_code": code, "name": _name(e), "title": None, "first": (e.get("firstname_th") or "").strip(),
+            "last": (e.get("lastname_th") or "").strip(), "department": _dept(e), "position": e.get("position"),
+            "join_date": str(e["join_date"])[:10] if e.get("join_date") else None, "today": _bkk_today(),
+            "pvd": _pvd(r, code), "subs": out, "pending_files": [x for x in files if not x["sub_id"]],
+            "settings": {k: st[k] for k in ("cycle", "deadline", "contact", "aia_note", "ly_off")},
+            "open": {f: _open(st, f) for f in FORMS}}
+
+
+# ---------------------------------------------------------------- public (employee)
+@fn
+def af_my_login(r, p_emp_code=None, p_last5=None):
+    ensure(r)
+    code, last5 = (_s(p_emp_code, 40) or "").upper(), (_s(p_last5, 10) or "").upper()
+    if not code or not re.fullmatch(r"[0-9A-Z]{5}", last5):
+        return None
+    if r.val("SELECT COUNT(*) FROM dbo.af_attempt WHERE emp_code = ? AND at > DATEADD(minute, -30, SYSDATETIMEOFFSET())", code) >= 8:
+        return {"locked": True}
+    e = _emp(r, code)
+    want = _ids(r, code)[0] if e else None
+    if not e or not want or want.upper() != last5:
+        r.cur.execute("INSERT INTO dbo.af_attempt (emp_code, at) VALUES (?, ?)", code, _now())
+        r.cn.commit()
+        return None
+    tok = secrets.token_hex(24)
+    r.cur.execute("DELETE FROM dbo.af_sessions WHERE expires_at < SYSDATETIMEOFFSET()")
+    r.cur.execute("INSERT INTO dbo.af_sessions (token, emp_code, created_at, expires_at) VALUES (?, ?, ?, DATEADD(hour, 2, SYSDATETIMEOFFSET()))",
+                  tok, code, _now())
+    _log(r, code, "login", "เข้าระบบ", "พนักงาน")
+    return {"token": tok, "me": _my(r, e)}
+
+
+@fn
+def af_my_get(r, p_token=None):
+    e = _session(r, p_token)
+    return {"me": _my(r, e)} if e else {"expired": True}
+
+
+@fn
+def af_my_logout(r, p_token=None):
+    ensure(r)
+    r.cur.execute("DELETE FROM dbo.af_sessions WHERE token = ?", _s(p_token, 80) or "")
+    return {"ok": True}
+
+
+@fn
+def af_my_upload(r, p_token=None, p_item=None, p_name=None, p_type=None, p_data=None):
+    e = _session(r, p_token)
+    if not e:
+        return {"expired": True}
+    code, st = e["emp_code"].strip().upper(), settings(r)
+    if not _open(st, "ly01"):
+        return {"blocked": "ปิดรับแล้ว"}
+    item = _s(p_item, 40)
+    if item not in LY_KEYS:
+        return {"blocked": "รายการไม่ถูกต้อง"}
+    ext = TYPES.get((p_type or "").lower())
+    if not ext:
+        return {"blocked": "แนบได้เฉพาะ PDF, JPG, PNG"}
+    try:
+        data = base64.b64decode(p_data or "", validate=True)
+    except Exception:
+        return {"blocked": "ไฟล์เสีย ลองใหม่"}
+    if not data or len(data) > MAX_FILE:
+        return {"blocked": "ไฟล์ใหญ่เกิน 10 MB"}
+    if r.val("SELECT COUNT(*) FROM dbo.af_files WHERE emp_code = ? AND cycle = ?", code, st["cycle"]) >= 60:
+        return {"blocked": "แนบไฟล์ได้ไม่เกิน 60 ไฟล์ — ลบไฟล์ที่ไม่ใช้ออกก่อน"}
+    import storage
+    path = f"{st['cycle']}/{code}/{secrets.token_hex(12)}.{ext}"
+    storage.put(BUCKET, path, data, p_type.lower(), False)
+    name = _s(p_name, 300) or f"file.{ext}"
+    fid = r.val("""INSERT INTO dbo.af_files (emp_code, cycle, sub_id, item, name, path, ctype, size, uploaded_at)
+                   OUTPUT INSERTED.id VALUES (?, ?, NULL, ?, ?, ?, ?, ?, ?)""", code, st["cycle"], item, name, path, p_type.lower(), len(data), _now())
+    return {"id": fid, "item": item, "name": name, "size": len(data), "ctype": p_type.lower()}
+
+
+@fn
+def af_my_file_del(r, p_token=None, p_id=None):
+    e = _session(r, p_token)
+    if not e:
+        return {"expired": True}
+    code = e["emp_code"].strip().upper()
+    f = r.rows(None, "SELECT id, sub_id, path FROM dbo.af_files WHERE id = ? AND emp_code = ?", p_id, code)
+    if not f or f[0]["sub_id"]:            # ไฟล์ที่ส่งไปกับคำขอแล้วไม่ลบ (HR ต้องเห็นของเดิม) — แค่ไม่เลือกในฉบับใหม่
+        return {"ok": True, "kept": True}
+    import storage
+    storage.remove(BUCKET, f[0]["path"])
+    r.cur.execute("DELETE FROM dbo.af_files WHERE id = ?", p_id)
+    return {"ok": True}
+
+
+@fn
+def af_my_submit(r, p_token=None, p_form=None, p_payload=None):
+    e = _session(r, p_token)
+    if not e:
+        return {"expired": True}
+    code, st, today = e["emp_code"].strip().upper(), settings(r), _bkk_today()
+    form, p = p_form, p_payload if isinstance(p_payload, dict) else {}
+    if form not in FORMS:
+        return {"blocked": "แบบฟอร์มไม่ถูกต้อง"}
+    if not _open(st, form):
+        return {"blocked": f"ปิดรับแล้ว (กำหนดส่ง {st['deadline']}) — ติดต่อ{st['contact']}"}
+    if p.get("consent") is not True:
+        return {"blocked": "กรุณาติ๊กยืนยันก่อนส่ง"}
+    sig = _sig(p)
+    if not sig:
+        return {"blocked": "กรุณาลงลายมือชื่อ"}
+    r.lock(f"af:{code}")
+    prev = r.rows(None, """SELECT * FROM dbo.af_submissions WHERE emp_code = ? AND cycle = ? AND form = ? AND status <> N'cancelled'
+                           ORDER BY id DESC""", code, st["cycle"], form)
+    data, fund_payload = {"signature": sig, "consent": True}, None
+    if form == "benef_co":
+        bs, err = benef_check(p.get("beneficiaries"))
+        if err:
+            return {"blocked": err}
+        data.update({"title": _s(p.get("title"), 20), "beneficiaries": bs})
+    elif form in PVD_REQ:
+        err = pvd_gate(form, _pvd(r, code), e.get("join_date"), today)
+        if err:
+            return {"blocked": err}
+        req = PVD_REQ[form]
+        fund_payload = {"requests": [req], "consent": True, "signature": sig, "source": "people_connect"}
+        if form in ("pvd_apply", "pvd_benef"):
+            bs, err = benef_check(p.get("beneficiaries"))
+            if err:
+                return {"blocked": err}
+            fund_payload["beneficiaries"] = bs
+        if form in ("pvd_apply", "pvd_rate"):
+            rate = _num(p.get("rate"))
+            if rate != int(rate) or not 2 <= rate <= 15:
+                return {"blocked": "อัตราเงินสะสม 2–15%"}
+            cur = (_pvd(r, code) or {}).get("emp_rate")
+            if form == "pvd_rate" and cur is not None and round(cur * 100) == int(rate):
+                return {"blocked": f"อัตราเดิมของท่านคือ {int(rate)}% อยู่แล้ว"}
+            fund_payload["rate"] = int(rate)
+        if form == "pvd_apply":
+            if p.get("policy") not in POLICIES:
+                return {"blocked": "กรุณาเลือกนโยบายการลงทุน"}
+            fund_payload["policy"] = p["policy"]
+        data.update({k: v for k, v in fund_payload.items() if k not in ("signature", "consent")})
+        for x in prev:                          # ฉบับก่อนที่กรรมการกำลังพิจารณา/อนุมัติแล้ว → ต้องให้ HR จัดการ
+            fs = r.val("SELECT status FROM dbo.fund_form_submission WHERE id = ?", x.get("fund_sub_id")) if x.get("fund_sub_id") else None
+            if fs in ("pending_approval", "approved", "sent"):
+                return {"blocked": f"คำขอเดิมของท่านอยู่ระหว่างคณะกรรมการกองทุน/อนุมัติแล้ว — ถ้าต้องการแก้ ติดต่อ{st['contact']}"}
+    else:   # ly01
+        tid = re.sub(r"\D", "", str(p.get("tax_id") or ""))
+        if not tid and prev:                     # แก้ฉบับเดิม — เลขเดิม (หน้าเว็บเห็นแค่แบบปิดบัง)
+            tid = re.sub(r"\D", "", (_j(prev[0].get("payload")) or {}).get("tax_id") or "")
+        if not valid_thai_id(tid):
+            return {"blocked": "เลขประจำตัวผู้เสียภาษีไม่ถูกต้อง"}
+        want = _ids(r, code)[0]
+        if want and want.isdigit() and tid[-5:] != want:
+            return {"blocked": "เลขประจำตัวผู้เสียภาษีไม่ตรงกับเลข 5 ตัวท้ายที่ใช้เข้าระบบ"}
+        if p.get("marital") not in ("single", "married", "widowed"):
+            return {"blocked": "กรุณาเลือกสถานภาพ"}
+        married_noinc = p.get("marital") == "married" and p.get("spouse_income") == "no"
+        items, raw = {}, p.get("items") or {}
+        for k, v in raw.items():
+            if k not in LY_KEYS or k == "spouse":
+                continue
+            if k == "parents":
+                v = [x for x in (v or []) if x in ("f", "m", "sf", "sm")]
+                if any(x in ("sf", "sm") for x in v) and not married_noinc:
+                    return {"blocked": "บิดามารดาของคู่สมรสใช้ได้เฉพาะคู่สมรสที่ไม่มีเงินได้"}
+                if v:
+                    items[k] = v
+                continue
+            n = _num(v)
+            if n < 0 or (k in LY_COUNT and (n != int(n) or n > 20)) or (k in LY_MAX and n > LY_MAX[k]):
+                return {"blocked": f"จำนวนไม่ถูกต้อง ({k})"}
+            if n > 0:
+                items[k] = int(n) if k in LY_COUNT else round(n, 2)
+        if items.get("spouse_life") and not married_noinc:
+            return {"blocked": "เบี้ยประกันชีวิตคู่สมรสใช้ได้เฉพาะคู่สมรสที่ไม่มีเงินได้"}
+        if items.get("life", 0) + items.get("health", 0) > 100000:
+            return {"blocked": "เบี้ยประกันชีวิต + สุขภาพตนเอง รวมไม่เกิน 100,000"}
+        claimed = [k for k in items if k not in (st.get("ly_off") or [])] + (["spouse"] if married_noinc and "spouse" not in (st.get("ly_off") or []) else [])
+        fmap = p.get("files") if isinstance(p.get("files"), dict) else {}
+        fids = sorted({int(x) for k in claimed for x in (fmap.get(k) or []) if str(x).isdigit()})
+        own = {x["id"]: x for x in r.rows(None, f"""SELECT id, item, sub_id FROM dbo.af_files WHERE emp_code = ? AND cycle = ?
+                                                      AND id IN ({','.join('?' * len(fids)) or 'NULL'})""", code, st["cycle"], *fids)} if fids else {}
+        for k in claimed:
+            if not [x for x in (fmap.get(k) or []) if str(x).isdigit() and int(x) in own]:
+                return {"blocked": f"กรุณาแนบหลักฐาน ({k})"}
+        data.update({"tax_year": st["cycle"], "tax_id": tid, "marital": p.get("marital"),
+                     "marriage": _s(p.get("marriage"), 30), "spouse_income": _s(p.get("spouse_income"), 5),
+                     "spouse_name": _s(p.get("spouse_name"), 200), "children_total": _s(p.get("children_total"), 3),
+                     "addr": {k: _s(v, 120) for k, v in (p.get("addr") or {}).items() if k in
+                              ("building", "room", "floor", "village", "no", "moo", "soi", "yaek", "road", "sub", "dist", "prov", "zip")},
+                     "items": items, "sellers": {k: _s(v, 200) for k, v in (p.get("sellers") or {}).items() if k in items},
+                     "donate_spec": _s(p.get("donate_spec"), 300),
+                     "files": {k: [x for x in (fmap.get(k) or []) if str(x).isdigit() and int(x) in own] for k in claimed}})
+    # ส่งใหม่ = ฉบับล่าสุดมีผล · ฉบับเดิมกลายเป็นยกเลิก (คำขอ PVD เดิมที่ยังไม่ถึงกรรมการก็ยกเลิกด้วย)
+    for x in prev:
+        r.cur.execute("UPDATE dbo.af_submissions SET status = N'cancelled', updated_at = ?, updated_by_name = N'พนักงาน (ส่งฉบับใหม่)' WHERE id = ?",
+                      _now(), x["id"])
+        if x.get("fund_sub_id"):
+            fo = r.row("fund_form_submission", "id = ?", x["fund_sub_id"], lock=True)
+            if fo and fo["status"] not in ("cancelled", "pending_approval", "approved", "sent"):
+                r.upd("fund_form_submission", fo, {"status": "cancelled", "hr_note": "พนักงานส่งฉบับใหม่ทาง People Connect"})
+    fund_id = None
+    if fund_payload:
+        fs = r.ins("fund_form_submission", {"form_type": "pvd", "emp_code": code, "emp_name": _name(e), "department": _dept(e),
+                                            "payload": fund_payload, "invite_id": None})
+        fund_id = fs["id"]
+    sid = r.val("""INSERT INTO dbo.af_submissions (cycle, form, emp_code, emp_name, department, payload, status, fund_sub_id, submitted_at)
+                   OUTPUT INSERTED.id VALUES (?, ?, ?, ?, ?, ?, N'submitted', ?, ?)""",
+                st["cycle"], form, code, _name(e), _dept(e), json.dumps(data, ensure_ascii=False), fund_id, _now())
+    if form == "ly01":
+        ids = [i for v in data["files"].values() for i in v]
+        if ids:
+            r.cur.execute(f"UPDATE dbo.af_files SET sub_id = ? WHERE emp_code = ? AND id IN ({','.join('?' * len(ids))})", sid, code, *ids)
+    _log(r, code, "submit", f"ส่ง {form} #{sid}" + (f" (คำขอกองทุน #{fund_id})" if fund_id else ""), "พนักงาน")
+    return {"id": sid, "fund_id": fund_id, "me": _my(r, e)}
+
+
+# ---------------------------------------------------------------- HR
+@fn
+def af_boot(r):
+    _need(r, "page.annual")
+    st = settings(r)
+    emps = r.rows(None, """SELECT emp_code, firstname_th, lastname_th, division, department, position, join_date, nationality
+                           FROM dbo.employees WHERE status = N'Active' ORDER BY emp_code""")
+    people = []
+    for x in emps:
+        code = x["emp_code"].strip().upper()
+        people.append({"code": code, "name": _name(x), "dept": _dept(x), "join": str(x["join_date"])[:10] if x.get("join_date") else None,
+                       "nat": x.get("nationality"), "login": _ids(r, code)[1]})
+    return {"settings": st, "people": people, "can_write": r.has_perm("data.annual.write"), "today": _bkk_today()}
+
+
+@fn
+def af_list(r, p_cycle=None):
+    _need(r, "page.annual")
+    cyc = int(p_cycle or settings(r)["cycle"])
+    subs = r.rows(None, "SELECT * FROM dbo.af_submissions WHERE cycle = ? ORDER BY submitted_at DESC, id DESC", cyc)
+    ids = [s["fund_sub_id"] for s in subs if s.get("fund_sub_id")]
+    fund = {}
+    for i in range(0, len(ids), 500):
+        ch = ids[i:i + 500]
+        for x in r.rows(None, f"SELECT id, status, hr_note FROM dbo.fund_form_submission WHERE id IN ({','.join('?' * len(ch))})", *ch):
+            fund[x["id"]] = x
+    nf = {x["sub_id"]: x["n"] for x in r.rows(None, "SELECT sub_id, COUNT(*) n FROM dbo.af_files WHERE cycle = ? AND sub_id IS NOT NULL GROUP BY sub_id", cyc)}
+    out = []
+    for s in subs:
+        p = _j(s.get("payload")) or {}
+        p.pop("signature", None)
+        f = fund.get(s.get("fund_sub_id")) or {}
+        out.append({"id": s["id"], "form": s["form"], "emp_code": s["emp_code"], "emp_name": s["emp_name"], "department": s["department"],
+                    "status": "cancelled" if s["status"] == "cancelled" else (f.get("status") or s["status"]),
+                    "hr_note": f.get("hr_note") if f else s.get("hr_note"), "fund_sub_id": s.get("fund_sub_id"),
+                    "submitted_at": str(s["submitted_at"]), "updated_by_name": s.get("updated_by_name"), "payload": p, "files": nf.get(s["id"], 0)})
+    return out
+
+
+@fn
+def af_get(r, p_id):
+    _need(r, "page.annual")
+    s = r.rows(None, "SELECT * FROM dbo.af_submissions WHERE id = ?", p_id)
+    if not s:
+        raise E("ไม่พบคำขอ")
+    s = s[0]
+    import storage
+    files = r.rows(None, "SELECT id, item, name, size, ctype, path, uploaded_at FROM dbo.af_files WHERE sub_id = ? ORDER BY item, id", p_id)
+    for f in files:
+        f["url"] = storage.sign_url(r.cur, BUCKET, f.pop("path"), 3600)
+        f["dl"] = None
+    fund = r.rows(None, "SELECT id, status, hr_note FROM dbo.fund_form_submission WHERE id = ?", s["fund_sub_id"]) if s.get("fund_sub_id") else []
+    _log(r, s["emp_code"], "hr_view", f"เปิดดู {s['form']} #{p_id}", _me(r))
+    return {"id": s["id"], "form": s["form"], "cycle": s["cycle"], "emp_code": s["emp_code"], "emp_name": s["emp_name"],
+            "department": s["department"], "status": s["status"], "hr_note": s.get("hr_note"), "submitted_at": str(s["submitted_at"]),
+            "updated_by_name": s.get("updated_by_name"), "updated_at": str(s["updated_at"]) if s.get("updated_at") else None,
+            "payload": _j(s.get("payload")) or {}, "files": files, "fund": fund[0] if fund else None}
+
+
+@fn
+def af_set_status(r, p_id, p_status, p_note=None):
+    _need(r, "page.annual", "data.annual.write")
+    s = r.rows(None, "SELECT * FROM dbo.af_submissions WITH (UPDLOCK) WHERE id = ?", p_id)
+    if not s:
+        raise E("ไม่พบคำขอ")
+    s = s[0]
+    if s.get("fund_sub_id"):
+        raise E("คำขอกองทุนสำรองเลี้ยงชีพ — จัดการในหน้า Akara Fund › แบบฟอร์มกองทุน")
+    if s["status"] == "cancelled":
+        raise E("ฉบับนี้ถูกแทนด้วยฉบับใหม่แล้ว")
+    if p_status not in ("submitted", "accepted", "rejected"):
+        raise E("สถานะไม่ถูกต้อง")
+    note = _s(p_note, 1000)
+    if p_status == "rejected" and not note:
+        raise E("กรุณาระบุเหตุผลที่ส่งกลับ — พนักงานจะเห็นข้อความนี้")
+    who = _me(r)
+    r.cur.execute("UPDATE dbo.af_submissions SET status = ?, hr_note = ?, updated_at = ?, updated_by_name = ? WHERE id = ?",
+                  p_status, note if p_status == "rejected" else None, _now(), who, p_id)
+    _log(r, s["emp_code"], "status", f"{s['form']} #{p_id} → {p_status}" + (f": {note}" if note else ""), who)
+    return {"ok": True}
+
+
+@fn
+def af_settings_save(r, p_settings):
+    _need(r, "page.annual", "data.annual.write")
+    v = p_settings if isinstance(p_settings, dict) else {}
+    st = settings(r)
+    if "cycle" in v:
+        c = int(v["cycle"])
+        if not 2560 <= c <= 2600:
+            raise E("ปี พ.ศ. ไม่ถูกต้อง")
+        st["cycle"] = c
+    if "deadline" in v:
+        d = _s(v["deadline"], 10)
+        if d and not re.fullmatch(r"\d{4}-\d\d-\d\d", d):
+            raise E("วันที่ไม่ถูกต้อง")
+        st["deadline"] = d
+    if "closed" in v:
+        st["closed"] = [f for f in v["closed"] or [] if f in FORMS]
+    if "ly_off" in v:
+        st["ly_off"] = [k for k in v["ly_off"] or [] if k in LY_KEYS]
+    for k in ("contact", "aia_note"):
+        if k in v:
+            st[k] = _s(v[k], 500) or DEFAULTS[k]
+    j = json.dumps(st, ensure_ascii=False)
+    r.cur.execute("""MERGE dbo.af_settings t USING (SELECT N'main' k) s ON t.k = s.k
+                     WHEN MATCHED THEN UPDATE SET v = ? WHEN NOT MATCHED THEN INSERT (k, v) VALUES (N'main', ?);""", j, j)
+    _log(r, None, "settings", j[:1500], _me(r))
+    return st
+
+
+@fn
+def af_id_set(r, p_emp_code, p_last5=None):
+    _need(r, "page.annual", "data.annual.write")
+    code, v = (_s(p_emp_code, 40) or "").upper(), (_s(p_last5, 10) or "").upper()
+    who = _me(r)
+    if not v:
+        r.cur.execute("DELETE FROM dbo.af_ids WHERE emp_code = ?", code)
+        _log(r, code, "id_clear", "ลบเลขยืนยันตัวที่ HR ตั้ง", who)
+        return {"ok": True}
+    if not re.fullmatch(r"[0-9A-Z]{5}", v):
+        raise E("ใส่ 5 ตัวท้ายของเลขบัตรประชาชน (หรือหนังสือเดินทางสำหรับชาวต่างชาติ)")
+    if not _emp(r, code):
+        raise E("ไม่พบพนักงานที่ยังทำงานอยู่ รหัสนี้")
+    r.cur.execute("""MERGE dbo.af_ids t USING (SELECT ? emp_code) s ON t.emp_code = s.emp_code
+                     WHEN MATCHED THEN UPDATE SET last5 = ?, by_name = ?, at = ?
+                     WHEN NOT MATCHED THEN INSERT (emp_code, last5, by_name, at) VALUES (?, ?, ?, ?);""",
+                  code, v, who, _now(), code, v, who, _now())
+    _log(r, code, "id_set", "HR ตั้งเลขยืนยันตัว", who)
+    return {"ok": True}
+
+
+@fn
+def af_log_list(r, p_limit=300):
+    _need(r, "page.annual")
+    return r.rows(None, f"SELECT TOP {min(int(p_limit or 300), 1000)} at, by_name, emp_code, action, detail FROM dbo.af_log ORDER BY id DESC")
