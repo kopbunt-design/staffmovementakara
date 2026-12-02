@@ -492,6 +492,7 @@ $app.addEventListener("change", e => {
     try { const r = await call("af_my_get", { p_token: S.token }); S.me = r.me; return go("home"); }
     catch (_) { /* หมดเวลา → หน้าเข้าระบบ */ }
   }
-  try { const { data } = await supabase.rpc("af_my_info", {}); S.info = data; } catch (_) { /* ไม่มีก็แสดงหน้าเข้าได้ */ }
-  go("login");
+  go("login");                                    // แสดงหน้าเข้าทันที — ปี/กำหนดส่งเติมตามมาเมื่อได้คำตอบ
+  supabase.rpc("af_my_info", {}).then(({ data }) => { if (data) { S.info = data; if (S.view === "login" && !S.busy) {
+    const c = document.querySelector("[name=code]")?.value; S.pw = pinVal(); if (c != null) S.code = c; render(); } } }, () => {});
 })();
