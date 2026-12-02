@@ -3,6 +3,7 @@
 // งานประจำวัน: ลากไฟล์สแกนทุกกล่อง → คีย์ใบลงชื่อ (ลืมบัตร/ผู้ติดต่อ/รับแทนกลุ่ม) → ลงนามออกใบ → ส่งสหกรณ์ (ลิงก์เปิดดู/พิมพ์)
 import { supabase } from "../js/supabase-config.js";
 import * as C from "../js/canteen-calc.js";
+const CALC = C;   // ordersPage มีตัวแปร C ของตัวเอง (ยอดต่อวัน) — ใช้ชื่อนี้แทน
 import { noticeDoc, printNotices, namesWorkbook, DOC_CSS, dTH, printSheets } from "./doc.js";
 
 const $ = s => document.querySelector(s);
@@ -453,8 +454,8 @@ async function ordersPage() {
   const tot = k => O.orders.filter(o => o.kind === k).reduce((s, o) => s + o.qty, 0);
   const dayN = d => C.filter(x => x.d === d).reduce((s, x) => s + x.n, 0);
   const P = S.B.billing.prices, KS = ["aft", "ot", "night"];
-  const mOpts = C.menuOpts(sv.menu_aft), mOn = k => C.MENU_KINDS.includes(k) && mOpts.length > 1;   // เมนูรายคน (กะบ่าย) user 2026-12-02
-  const mSum = rows => C.menuCount(rows, mOpts).map(x => `${x.menu} ${x.n}`).join(" · ");
+  const mOpts = CALC.menuOpts(sv.menu_aft), mOn = k => CALC.MENU_KINDS.includes(k) && mOpts.length > 1;   // เมนูรายคน (กะบ่าย) user 2026-12-02
+  const mSum = rows => CALC.menuCount(rows, mOpts).map(x => `${x.menu} ${x.n}`).join(" · ");
   const lastBy = g => { const os = O.orders.filter(o => o.group_id === g.id).sort((a, b) => String(a.at).localeCompare(String(b.at))); return os[os.length - 1]; };
   render(`${head(`สั่งอาหาร · ${wd(S.od)}`, dTH(S.od), "รายชื่อที่แต่ละกลุ่มสั่งผ่านลิงก์ขึ้นที่นี่ทันที · HR แก้ได้ทุกเมื่อ (แม้เลยเวลาปิดรับ) จนกว่าจะออก HRIN ของรอบนั้น",
       `<div class="dnav"><button class="btn btn-sm" id="oPrev">${I.l}</button><input class="inp" type="date" id="oPick" value="${S.od}"><button class="btn btn-sm" id="oNext">${I.r}</button></div>
@@ -490,7 +491,7 @@ async function ordersPage() {
   document.querySelectorAll("[data-ed]").forEach(a => a.onclick = () => editOrders(S.G.find(g => g.id === +a.dataset.ed), a.dataset.k, O));
   const lines = (k, withNames) => gs.map(g => { const os = of(g.id, k); const n = sum(g.id, k);
     return n ? `- ${g.name} ${n} มื้อ${mOn(k) ? ` (${mSum(os)})` : ""}` + (withNames ? `\n${os.map(o => `   • ${o.name}${o.qty > 1 ? ` × ${o.qty}` : ""}`).join("\n")}` : "") : ""; }).filter(Boolean).join("\n");
-  const mTot = k => mOn(k) && tot(k) ? `\n${C.menuCount(O.orders.filter(o => o.kind === k), mOpts).map(x => `   ${x.menu} ${x.n}`).join("\n")}` : "";
+  const mTot = k => mOn(k) && tot(k) ? `\n${CALC.menuCount(O.orders.filter(o => o.kind === k), mOpts).map(x => `   ${x.menu} ${x.n}`).join("\n")}` : "";
   const copy = s => navigator.clipboard.writeText(s).then(() => toast("คัดลอกแล้ว — วางใน LINE ได้เลย", "success"));
   $("#cpCook").onclick = () => copy(`📋 สั่งอาหาร ${dTH(S.od)}${sv.cook_id ? ` · ${vName(sv.cook_id)}` : ""}\n${sv.menu_aft ? `เมนู: ${sv.menu_aft}\n` : ""}\n🍛 กะบ่าย รวม ${tot("aft")} มื้อ${mTot("aft")}\n${lines("aft")}\n\n🌙 OT รวม ${tot("ot")} มื้อ\n${lines("ot", true)}`);
   $("#cpNight").onclick = () => copy(`📋 ชุดอาหารแห้งกะดึก ${dTH(S.od)}${sv.menu_night ? ` (${sv.menu_night})` : ""}\nรวม ${tot("night")} ชุด\n${lines("night")}`);
@@ -501,7 +502,7 @@ async function ordersPage() {
       const aoa = [[`${KTH[k]} · ${dTH(S.od)}${k !== "night" && sv.cook_id ? ` · ${vName(sv.cook_id)}` : ""}`], [], ["ลำดับ", "กลุ่ม", "รหัส", "ชื่อ", "มื้อ", "ผู้สั่ง", ...(mOn(k) ? ["เมนู"] : [])]];
       let i = 0; for (const g of gs) for (const o of of(g.id, k)) aoa.push([++i, g.name, o.emp_code || "", o.name, o.qty, o.by_name || "", ...(mOn(k) ? [o.menu || "ไม่ระบุ"] : [])]);
       aoa.push([], ["", "รวม", "", "", tot(k)]);
-      if (mOn(k)) for (const x of C.menuCount(os, mOpts)) aoa.push(["", x.menu, "", "", x.n]);
+      if (mOn(k)) for (const x of CALC.menuCount(os, mOpts)) aoa.push(["", x.menu, "", "", x.n]);
       const ws = XLSX.utils.aoa_to_sheet(aoa); ws["!cols"] = [{ wch: 6 }, { wch: 16 }, { wch: 14 }, { wch: 30 }, { wch: 6 }, { wch: 26 }, { wch: 24 }];
       XLSX.utils.book_append_sheet(wb, ws, KTH[k].slice(0, 31));
     }
