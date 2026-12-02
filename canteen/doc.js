@@ -186,7 +186,7 @@ export const SHEET_CSS = `
 @media screen{.sht .page{box-shadow:0 2px 18px rgba(16,24,40,.12);margin:0 auto 18px}}
 `;
 const TH_D = ["อาทิตย์", "จันทร์", "อังคาร", "พุธ", "พฤหัสบดี", "ศุกร์", "เสาร์"];
-export function signSheet({ d, box, boxLabel, shop, sheetNo }, { logo = "/assets/logo.png", forgot = 12, visit = 4, group = 3 } = {}) {
+export function signSheet({ d, box, boxLabel, shop, sheetNo }, { logo = "/assets/logo.png", forgot = 10, visit = 4, group = 3 } = {}) {
   const rows = (n, cells) => Array.from({ length: n }, (_, i) => `<tr><td class="n">${i + 1}</td>${cells}</tr>`).join("");
   const wd = TH_D[new Date(d + "T00:00:00Z").getUTCDay()];
   return `<section class="page">
@@ -194,11 +194,11 @@ export function signSheet({ d, box, boxLabel, shop, sheetNo }, { logo = "/assets
   <div class="band"><h1>ใบลงชื่อทานอาหาร<small>ลืมบัตร · ผู้ติดต่อ · รับแทนเป็นกลุ่ม</small></h1><div class="dt">วัน${wd}<b>${dTH(d)}</b></div></div>
   <div class="info"><div><small>ร้านอาหาร</small><b>${esc(shop || "")}</b></div><div><small>จุดสแกน / กล่อง</small><b>${esc(boxLabel)}</b></div><div><small>ใช้ได้เฉพาะวันที่</small><b>${dTH(d)}</b></div></div>
   <div class="tip">กินได้ <b>กะละ 1 ครั้ง</b> · เขียนรหัสด้วย <b>ตัวเลขบรรจงทีละช่อง</b> (4 ตัวท้ายของรหัสพนักงาน หรือเลข SUB) แล้วติ๊กว่าเป็น AKR หรือ SUB · ถ้ามีบัตรติดตัวให้สแกนบัตรแทน</div>
-  <h2>1. ลืมบัตร <span>พนักงานอัครา / ผู้รับเหมา SUB</span></h2>
+  <h2>1. ลืมบัตร <span>พนักงานอัครา / ผู้รับเหมา SUB · แม่บ้าน · รปภ. (ใช้รหัส SUB)</span></h2>
   <table><colgroup><col style="width:8mm"><col style="width:26mm"><col style="width:38mm"><col><col style="width:34mm"></colgroup>
     <tr><th>ที่</th><th>ประเภท</th><th>รหัส (4 ตัวท้าย)</th><th>ชื่อ - สกุล</th><th>ลงชื่อ</th></tr>
     ${rows(forgot, `<td class="kind"><i></i>AKR &nbsp;<i></i>SUB</td><td style="text-align:center"><span class="digs"><i></i><i></i><i></i><i></i></span></td><td></td><td></td>`)}</table>
-  <h2>2. ผู้ติดต่อ / บัตรชั่วคราว <span>แม่บ้าน · รปภ. · แขก · ผู้ติดต่อ</span></h2>
+  <h2>2. ผู้ติดต่อ / บัตรชั่วคราว <span>แขก · ผู้ติดต่อ</span></h2>
   <table><colgroup><col style="width:8mm"><col style="width:30mm"><col><col style="width:44mm"><col style="width:34mm"></colgroup>
     <tr><th>ที่</th><th>เลขบัตรผู้ติดต่อ</th><th>ชื่อ - สกุล</th><th>บริษัท / หน่วยงาน</th><th>ลงชื่อ</th></tr>
     ${rows(visit, "<td></td><td></td><td></td><td></td>")}</table>
