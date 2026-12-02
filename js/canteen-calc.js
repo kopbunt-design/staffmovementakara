@@ -150,4 +150,17 @@ export function periodOf(d) {
   const last = new Date(Date.UTC(y, m, 0)).getUTCDate(), ym = d.slice(0, 7);
   return day <= 15 ? { from: `${ym}-01`, to: `${ym}-15`, half: 1 } : { from: `${ym}-16`, to: `${ym}-${String(last).padStart(2, "0")}`, half: 2 };
 }
+// เมนูกะบ่ายของวัน = ตัวเลือกให้เลือกรายคน (user 2026-12-02) · HR ใส่คั่นด้วย , หรือขึ้นบรรทัดใหม่
+export const MENU_KINDS = ["aft"];
+export function menuOpts(text) {
+  const out = [];
+  for (const x of String(text || "").split(/[\n,，;]+/)) { const v = x.replace(/\s+/g, " ").trim(); if (v && !out.includes(v)) out.push(v); }
+  return out;
+}
+// นับต่อเมนู (รวมจำนวนมื้อ) · ไม่ได้เลือก = "ไม่ระบุเมนู"
+export function menuCount(rows, opts = []) {
+  const m = new Map(opts.map(o => [o, 0]));
+  for (const r of rows) { const k = r.menu || "ไม่ระบุเมนู"; m.set(k, (m.get(k) || 0) + (+r.qty || 0)); }
+  return [...m].filter(([k, n]) => n || opts.includes(k)).map(([menu, n]) => ({ menu, n }));
+}
 export const docNo = (series, yr, no) => `${series}${yr}/${String(no).padStart(3, "0")}`;

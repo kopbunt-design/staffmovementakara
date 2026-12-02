@@ -4,7 +4,7 @@ ObjC.import('Foundation');
 const read = p => $.NSString.stringWithContentsOfFileEncodingError(p, $.NSUTF8StringEncoding, null).js;
 const ROOT = $.NSFileManager.defaultManager.currentDirectoryPath.js;
 const M = new Function(read(`${ROOT}/js/canteen-calc.js`).replace(/^export /gm, "") +
-  "; return { boxOfFile, dateOfFile, parseScan, indexPeople, mapCard, resolveCode, unitLines, dayChecks, periodOf, docNo, catOf, lineOf };")();
+  "; return { boxOfFile, dateOfFile, parseScan, indexPeople, mapCard, resolveCode, unitLines, dayChecks, periodOf, docNo, catOf, lineOf, menuOpts, menuCount };")();
 let P = 0, F = 0;
 const eq = (a, b, m) => { if (JSON.stringify(a) === JSON.stringify(b)) P++; else { F++; console.log("FAIL " + m + "\n  got =" + JSON.stringify(a) + "\n  want=" + JSON.stringify(b)); } };
 
@@ -73,4 +73,9 @@ eq([M.periodOf("2026-11-01"), M.periodOf("2026-11-15"), M.periodOf("2026-11-16")
 eq(M.docNo("CTS1", 2026, 328), "CTS12026/328", "เลขที่แบบเดิม (CTS12026/327)");
 eq(M.docNo("CTN", 2026, 7), "CTN2026/007", "เลขที่ 3 หลัก");
 
+// ---- เมนูกะบ่ายรายคน
+eq(M.menuOpts("แกงหมูมะเขือ, ไข่ดาว ,ต้มฟักไก่\nไข่ดาว\n\n ผัดกะเพรา  หมู "), ["แกงหมูมะเขือ", "ไข่ดาว", "ต้มฟักไก่", "ผัดกะเพรา หมู"], "แยกเมนู , / บรรทัดใหม่ · ตัดซ้ำ");
+eq(M.menuOpts(""), [], "ไม่มีเมนู");
+eq(M.menuCount([{ menu: "ไข่ดาว", qty: 1 }, { menu: null, qty: 2 }, { menu: "ไข่ดาว", qty: 3 }], ["แกง", "ไข่ดาว"]),
+  [{ menu: "แกง", n: 0 }, { menu: "ไข่ดาว", n: 4 }, { menu: "ไม่ระบุเมนู", n: 2 }], "นับต่อเมนู");
 console.log(F === 0 ? `ผ่านทั้งหมด ${P} เคส` : `ผ่าน ${P} · ตก ${F}`);

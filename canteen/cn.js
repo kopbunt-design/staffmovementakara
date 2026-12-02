@@ -453,13 +453,16 @@ async function ordersPage() {
   const tot = k => O.orders.filter(o => o.kind === k).reduce((s, o) => s + o.qty, 0);
   const dayN = d => C.filter(x => x.d === d).reduce((s, x) => s + x.n, 0);
   const P = S.B.billing.prices, KS = ["aft", "ot", "night"];
+  const mOpts = C.menuOpts(sv.menu_aft), mOn = k => C.MENU_KINDS.includes(k) && mOpts.length > 1;   // เมนูรายคน (กะบ่าย) user 2026-12-02
+  const mSum = rows => C.menuCount(rows, mOpts).map(x => `${x.menu} ${x.n}`).join(" · ");
   const lastBy = g => { const os = O.orders.filter(o => o.group_id === g.id).sort((a, b) => String(a.at).localeCompare(String(b.at))); return os[os.length - 1]; };
   render(`${head(`สั่งอาหาร · ${wd(S.od)}`, dTH(S.od), "รายชื่อที่แต่ละกลุ่มสั่งผ่านลิงก์ขึ้นที่นี่ทันที · HR แก้ได้ทุกเมื่อ (แม้เลยเวลาปิดรับ) จนกว่าจะออก HRIN ของรอบนั้น",
       `<div class="dnav"><button class="btn btn-sm" id="oPrev">${I.l}</button><input class="inp" type="date" id="oPick" value="${S.od}"><button class="btn btn-sm" id="oNext">${I.r}</button></div>
        <button class="btn" id="roster">ตารางแม่ครัวเวร</button>`)}
     <div class="dstrip">${span.map(d => `<a class="dchip ${d === S.od ? "on" : ""} ${d === t ? "today" : ""}" href="#/orders/${d}"><small>${d === t ? "วันนี้" : wd(d).slice(0, 2)}</small><b>${+d.slice(8, 10)}</b><i>${dayN(d) ? dayN(d) + " มื้อ" : "—"}</i></a>`).join("")}</div>
     <div class="kpis">${KS.map(k => `<div class="kpi"><div><div class="kpi-l">${KTH[k]} · ${P[k]} บาท · ปิดรับ ${esc(S.B.billing.cutoff[k])} น.</div>
-      <div class="kpi-v">${tot(k)} <small style="font-size:14px">มื้อ</small></div><div class="kpi-d">฿${money(tot(k) * P[k])} · ${O.passed[k] ? "ปิดรับแล้ว (HR ยังแก้ได้)" : "ยังเปิดรับ"}</div></div></div>`).join("")}</div>
+      <div class="kpi-v">${tot(k)} <small style="font-size:14px">มื้อ</small></div><div class="kpi-d">฿${money(tot(k) * P[k])} · ${O.passed[k] ? "ปิดรับแล้ว (HR ยังแก้ได้)" : "ยังเปิดรับ"}</div>
+      ${mOn(k) && tot(k) ? `<div class="kpi-d" style="margin-top:4px">${esc(mSum(O.orders.filter(o => o.kind === k)))}</div>` : ""}</div></div>`).join("")}</div>
     <div class="card mt"><div class="card-h"><div><div class="card-t">รายชื่อที่สั่ง · ${dTH(S.od)}</div><div class="card-s">กด “แก้” เพื่อเพิ่ม/ลบ/แก้จำนวน · ยังไม่มีรายการ = กลุ่มนั้นยังไม่สั่ง</div></div>
       <div class="fx-actions"><button class="btn btn-sm" id="cpCook">${I.copy}ข้อความส่งแม่ครัว</button><button class="btn btn-sm" id="cpNight">${I.copy}ข้อความส่งสหกรณ์ (กะดึก)</button>
         <button class="btn btn-sm" id="xDay" ${O.orders.length ? "" : "disabled"}>${I.dl}Excel รายชื่อ</button></div></div>
@@ -468,11 +471,11 @@ async function ordersPage() {
           <span class="small muted">${lb ? `${esc(lb.by_name || "")} · ${tsTH(lb.at).split(" ").slice(-1)[0]} น.` : "ยังไม่สั่ง"}</span></div>
           ${KS.filter(k => g.kinds.includes(k) || sum(g.id, k)).map(k => `<div class="ok"><div class="okh"><span class="tag t-${k === "aft" ? "akr" : k === "ot" ? "forgot" : "visit"}">${KTH[k]}</span><b>${sum(g.id, k)}</b>
             ${W() ? `<button class="btn btn-sm btn-ghost" data-ed="${g.id}" data-k="${k}">${sum(g.id, k) ? "แก้" : "+ เพิ่ม"}</button>` : ""}</div>
-            ${of(g.id, k).length ? `<ol>${of(g.id, k).map(o => `<li>${esc(o.name)}${o.emp_code ? ` <span class="muted small">${esc(o.emp_code)}</span>` : ""}${o.qty > 1 ? ` <b>× ${o.qty}</b>` : ""}${o.src === "hr" ? ` <span class="chip chip-gray" style="font-size:10.5px">HR</span>` : ""}</li>`).join("")}</ol>` : ""}</div>`).join("")}</div>`; }).join("")
+            ${of(g.id, k).length ? `<ol>${of(g.id, k).map(o => `<li>${esc(o.name)}${o.emp_code ? ` <span class="muted small">${esc(o.emp_code)}</span>` : ""}${o.qty > 1 ? ` <b>× ${o.qty}</b>` : ""}${mOn(k) ? ` <span class="small" style="color:${o.menu ? "var(--navy-700,#1d4a8f)" : "#b26b00"}">· ${esc(o.menu || "ไม่ระบุเมนู")}</span>` : ""}${o.src === "hr" ? ` <span class="chip chip-gray" style="font-size:10.5px">HR</span>` : ""}</li>`).join("")}</ol>` : ""}</div>`).join("")}</div>`; }).join("")
         || `<div class="empty">ยังไม่มีกลุ่มผู้สั่ง — เพิ่มที่ <a href="#/groups">กลุ่มผู้สั่ง · ลิงก์</a></div>`}</div></div></div>
     <div class="card mt"><div class="card-h"><div><div class="card-t">แม่ครัวเวร · เมนูของวัน</div><div class="card-s">กะบ่ายและ OT วางบิลในชื่อแม่ครัวเวรของวันนั้น · ชุดกะดึกวางบิลสหกรณ์ · เมนูขึ้นในหน้าสั่งของแผนก</div></div></div>
       <div class="card-b grid-f"><label class="fld"><span>แม่ครัวเวร (ผู้ขายใน Invoice Hub)</span><select class="inp" id="sCook" ${W() ? "" : "disabled"}>${cookOpts(sv.cook_id)}</select></label>
-        <label class="fld"><span>เมนูกะบ่าย (ร้านแจ้ง)</span><input class="inp" id="sMa" value="${esc(sv.menu_aft || "")}" placeholder="เช่น แกงหมูมะเขือ, ไข่ดาว, ต้มฟักไก่" ${W() ? "" : "disabled"}></label>
+        <label class="fld"><span>เมนูกะบ่าย (ร้านแจ้ง · คั่นด้วย , = ให้เลือกรายคน)</span><input class="inp" id="sMa" value="${esc(sv.menu_aft || "")}" placeholder="เช่น แกงหมูมะเขือ, ไข่ดาว, ต้มฟักไก่" ${W() ? "" : "disabled"}></label>
         <label class="fld"><span>ชุดอาหารแห้งกะดึก</span><input class="inp" id="sMn" value="${esc(sv.menu_night || "")}" placeholder="เช่น มาม่า + น้ำหวาน + ขนม" ${W() ? "" : "disabled"}></label>
         <label class="fld"><span>หมายเหตุถึงผู้สั่ง</span><input class="inp" id="sNote" value="${esc(sv.note || "")}" ${W() ? "" : "disabled"}></label>
         <div class="fld"><span>ปิดรับก่อนเวลา</span><div>${KS.map(k => `<label style="margin-right:12px"><input type="checkbox" data-cl="${k}" ${(sv.closed || "").split(",").includes(k) ? "checked" : ""} ${W() ? "" : "disabled"}> ${KTH[k]}</label>`).join("")}</div></div>
@@ -486,18 +489,20 @@ async function ordersPage() {
       note: $("#sNote").value, closed: [...document.querySelectorAll("[data-cl]:checked")].map(x => x.dataset.cl) } }), "บันทึกแล้ว"); ordersPage(); });
   document.querySelectorAll("[data-ed]").forEach(a => a.onclick = () => editOrders(S.G.find(g => g.id === +a.dataset.ed), a.dataset.k, O));
   const lines = (k, withNames) => gs.map(g => { const os = of(g.id, k); const n = sum(g.id, k);
-    return n ? `- ${g.name} ${n} มื้อ` + (withNames ? `\n${os.map(o => `   • ${o.name}${o.qty > 1 ? ` × ${o.qty}` : ""}`).join("\n")}` : "") : ""; }).filter(Boolean).join("\n");
+    return n ? `- ${g.name} ${n} มื้อ${mOn(k) ? ` (${mSum(os)})` : ""}` + (withNames ? `\n${os.map(o => `   • ${o.name}${o.qty > 1 ? ` × ${o.qty}` : ""}`).join("\n")}` : "") : ""; }).filter(Boolean).join("\n");
+  const mTot = k => mOn(k) && tot(k) ? `\n${C.menuCount(O.orders.filter(o => o.kind === k), mOpts).map(x => `   ${x.menu} ${x.n}`).join("\n")}` : "";
   const copy = s => navigator.clipboard.writeText(s).then(() => toast("คัดลอกแล้ว — วางใน LINE ได้เลย", "success"));
-  $("#cpCook").onclick = () => copy(`📋 สั่งอาหาร ${dTH(S.od)}${sv.cook_id ? ` · ${vName(sv.cook_id)}` : ""}\n${sv.menu_aft ? `เมนู: ${sv.menu_aft}\n` : ""}\n🍛 กะบ่าย รวม ${tot("aft")} มื้อ\n${lines("aft")}\n\n🌙 OT รวม ${tot("ot")} มื้อ\n${lines("ot", true)}`);
+  $("#cpCook").onclick = () => copy(`📋 สั่งอาหาร ${dTH(S.od)}${sv.cook_id ? ` · ${vName(sv.cook_id)}` : ""}\n${sv.menu_aft ? `เมนู: ${sv.menu_aft}\n` : ""}\n🍛 กะบ่าย รวม ${tot("aft")} มื้อ${mTot("aft")}\n${lines("aft")}\n\n🌙 OT รวม ${tot("ot")} มื้อ\n${lines("ot", true)}`);
   $("#cpNight").onclick = () => copy(`📋 ชุดอาหารแห้งกะดึก ${dTH(S.od)}${sv.menu_night ? ` (${sv.menu_night})` : ""}\nรวม ${tot("night")} ชุด\n${lines("night")}`);
   $("#xDay").onclick = () => {
     const wb = XLSX.utils.book_new();
     for (const k of KS) {
       const os = O.orders.filter(o => o.kind === k); if (!os.length) continue;
-      const aoa = [[`${KTH[k]} · ${dTH(S.od)}${k !== "night" && sv.cook_id ? ` · ${vName(sv.cook_id)}` : ""}`], [], ["ลำดับ", "กลุ่ม", "รหัส", "ชื่อ", "มื้อ", "ผู้สั่ง"]];
-      let i = 0; for (const g of gs) for (const o of of(g.id, k)) aoa.push([++i, g.name, o.emp_code || "", o.name, o.qty, o.by_name || ""]);
+      const aoa = [[`${KTH[k]} · ${dTH(S.od)}${k !== "night" && sv.cook_id ? ` · ${vName(sv.cook_id)}` : ""}`], [], ["ลำดับ", "กลุ่ม", "รหัส", "ชื่อ", "มื้อ", "ผู้สั่ง", ...(mOn(k) ? ["เมนู"] : [])]];
+      let i = 0; for (const g of gs) for (const o of of(g.id, k)) aoa.push([++i, g.name, o.emp_code || "", o.name, o.qty, o.by_name || "", ...(mOn(k) ? [o.menu || "ไม่ระบุ"] : [])]);
       aoa.push([], ["", "รวม", "", "", tot(k)]);
-      const ws = XLSX.utils.aoa_to_sheet(aoa); ws["!cols"] = [{ wch: 6 }, { wch: 16 }, { wch: 14 }, { wch: 30 }, { wch: 6 }, { wch: 26 }];
+      if (mOn(k)) for (const x of C.menuCount(os, mOpts)) aoa.push(["", x.menu, "", "", x.n]);
+      const ws = XLSX.utils.aoa_to_sheet(aoa); ws["!cols"] = [{ wch: 6 }, { wch: 16 }, { wch: 14 }, { wch: 30 }, { wch: 6 }, { wch: 26 }, { wch: 24 }];
       XLSX.utils.book_append_sheet(wb, ws, KTH[k].slice(0, 31));
     }
     XLSX.writeFile(wb, `สั่งอาหาร ${S.od}.xlsx`);
@@ -505,7 +510,8 @@ async function ordersPage() {
 }
 // แก้รายชื่อของกลุ่ม/ประเภท ทีละคน: ค้นจากทะเบียน (พนักงาน + SUB) หรือพิมพ์เอง · จำนวนที่ · ย้ายประเภท
 function editOrders(g, k, O) {
-  let rows = O.orders.filter(o => o.group_id === g.id && o.kind === k).map(o => ({ emp_code: o.emp_code, name: o.name, qty: o.qty, note: o.note, kind: k }));
+  let rows = O.orders.filter(o => o.group_id === g.id && o.kind === k).map(o => ({ emp_code: o.emp_code, name: o.name, qty: o.qty, note: o.note, menu: o.menu, kind: k }));
+  const mOpts = C.MENU_KINDS.includes(k) ? C.menuOpts(O.service?.menu_aft) : [];
   const others = ["aft", "ot", "night"].filter(x => x !== k && g.kinds.includes(x));
   const m = modal(`${esc(g.name)} · ${KTH[k]} · ${dTH(S.od)}`, `<div style="display:flex;gap:8px"><input class="inp" id="eQ" list="ePpl" placeholder="พิมพ์ชื่อหรือรหัส แล้ว Enter (ไม่มีในทะเบียนพิมพ์ชื่อได้เลย)" style="flex:1" autocomplete="off">
       <button class="btn btn-p" id="eA">เพิ่ม</button></div>
@@ -516,19 +522,21 @@ function editOrders(g, k, O) {
     await run(() => rpc("cn_order_hr", { p_d: S.od, p_group: g.id, p_kind: k, p_rows: keep }));
     for (const x of others) {
       const add = moved.filter(r => r.kind === x); if (!add.length) continue;
-      const cur = O.orders.filter(o => o.group_id === g.id && o.kind === x).map(o => ({ emp_code: o.emp_code, name: o.name, qty: o.qty, note: o.note }));
+      const cur = O.orders.filter(o => o.group_id === g.id && o.kind === x).map(o => ({ emp_code: o.emp_code, name: o.name, qty: o.qty, note: o.note, menu: o.menu }));
       await run(() => rpc("cn_order_hr", { p_d: S.od, p_group: g.id, p_kind: x, p_rows: cur.concat(add) }));
     }
     toast("บันทึกแล้ว", "success"); ordersPage();
   }, true);
   const draw = () => {
     m.querySelector("#eRows").innerHTML = rows.map((r, i) => `<tr><td class="n muted">${i + 1}</td><td><b>${esc(r.name)}</b>${r.emp_code ? ` <span class="small muted">${esc(r.emp_code)}</span>` : ""}</td>
+      ${mOpts.length > 1 ? `<td style="width:170px"><select class="inp" data-mn="${i}" style="height:32px"><option value="">— เมนู —</option>${[...mOpts, ...(r.menu && !mOpts.includes(r.menu) ? [r.menu] : [])].map(o => `<option ${r.menu === o ? "selected" : ""}>${esc(o)}</option>`).join("")}</select></td>` : ""}
       <td style="width:90px"><input class="inp" type="number" min="1" max="200" value="${r.qty}" data-q="${i}" style="height:32px"></td>
       ${others.length ? `<td style="width:150px"><select class="inp" data-mv="${i}" style="height:32px"><option value="${k}">${KTH[k]}</option>${others.map(x => `<option value="${x}" ${r.kind === x ? "selected" : ""}>ย้ายไป ${KTH[x]}</option>`).join("")}</select></td>` : ""}
       <td style="width:40px"><button class="btn btn-sm btn-ghost" data-x="${i}">${I.x}</button></td></tr>`).join("") || `<tr><td class="empty">ยังไม่มีรายชื่อ</td></tr>`;
     m.querySelector("#eSum").textContent = `รวม ${rows.filter(r => r.kind === k).reduce((s, r) => s + r.qty, 0)} มื้อ${rows.some(r => r.kind !== k) ? ` · ย้ายไปประเภทอื่น ${rows.filter(r => r.kind !== k).length} รายการ` : ""}`;
     m.querySelectorAll("[data-q]").forEach(x => x.onchange = () => { rows[+x.dataset.q].qty = Math.max(1, Math.min(200, +x.value || 1)); draw(); });
     m.querySelectorAll("[data-mv]").forEach(x => x.onchange = () => { rows[+x.dataset.mv].kind = x.value; draw(); });
+    m.querySelectorAll("[data-mn]").forEach(x => x.onchange = () => { rows[+x.dataset.mn].menu = x.value || null; });
     m.querySelectorAll("[data-x]").forEach(x => x.onclick = () => { rows.splice(+x.dataset.x, 1); draw(); });
   };
   const add = () => {

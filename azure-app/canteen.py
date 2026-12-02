@@ -56,7 +56,7 @@ _DDL = {
         closed NVARCHAR(40) NULL, note NVARCHAR(400) NULL, by_name NVARCHAR(200) NULL, at DATETIMEOFFSET NULL""",
     "cn_orders": """id BIGINT IDENTITY(1,1) NOT NULL PRIMARY KEY, d DATE NOT NULL, group_id BIGINT NOT NULL, kind NVARCHAR(6) NOT NULL,
         emp_code NVARCHAR(40) NULL, name NVARCHAR(200) NOT NULL, qty INT NOT NULL, note NVARCHAR(300) NULL, src NVARCHAR(6) NOT NULL,
-        by_name NVARCHAR(200) NULL, at DATETIMEOFFSET NULL""",
+        by_name NVARCHAR(200) NULL, at DATETIMEOFFSET NULL, menu NVARCHAR(200) NULL""",
     "cn_bills": """id BIGINT IDENTITY(1,1) NOT NULL PRIMARY KEY, grp NVARCHAR(40) NOT NULL, p_from DATE NOT NULL, p_to DATE NOT NULL,
         invoice_id BIGINT NULL, meals INT NULL, amount DECIMAL(14,2) NULL, shop_count INT NULL, ref_no NVARCHAR(100) NULL,
         note NVARCHAR(600) NULL, by_name NVARCHAR(200) NULL, at DATETIMEOFFSET NULL""",
@@ -94,6 +94,8 @@ def ensure(r):
                     ("ix_cn_notices_d", "CREATE INDEX ix_cn_notices_d ON dbo.cn_notices (d, unit)"),
                     ("ix_cn_orders_d", "CREATE INDEX ix_cn_orders_d ON dbo.cn_orders (d, group_id, kind)")):
         r.cur.execute(f"IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = '{ix}') {sql}")
+    # เมนูที่เลือกรายคน (กะบ่าย) — user 2026-12-02
+    r.cur.execute("IF COL_LENGTH('dbo.cn_orders', 'menu') IS NULL ALTER TABLE dbo.cn_orders ADD menu NVARCHAR(200) NULL")
     for key, cat, label, desc, grant in PERMS:
         if r.val("SELECT COUNT(*) FROM dbo.permissions WHERE [key] = ?", key):
             continue
@@ -781,9 +783,9 @@ def _put_orders(r, d, gid, kind, rows, src, who):
         q = int(x.get("qty") or 1)
         if not name or not 0 < q <= 200:
             continue
-        r.cur.execute("""INSERT INTO dbo.cn_orders (d, group_id, kind, emp_code, name, qty, note, src, by_name, at)
-                         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""", d, gid, kind, (_s(x.get("emp_code"), 40) or "").upper() or None, name, q,
-                      _s(x.get("note"), 300), src, who, _now())
+        r.cur.execute("""INSERT INTO dbo.cn_orders (d, group_id, kind, emp_code, name, qty, note, src, by_name, at, menu)
+                         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""", d, gid, kind, (_s(x.get("emp_code"), 40) or "").upper() or None, name, q,
+                      _s(x.get("note"), 300), src, who, _now(), _s(x.get("menu"), 200))
         n += q
     return n
 
@@ -913,7 +915,7 @@ def cn_order_link_get(r, p_token):
     t = _bkk_now().date()
     days = [(t + timedelta(days=i)).isoformat() for i in range(-1, 8)]
     svc = {str(x["d"])[:10]: x for x in r.rows(None, "SELECT d, menu_aft, menu_night, closed, note FROM dbo.cn_service WHERE d BETWEEN ? AND ?", days[0], days[-1])}
-    o = r.rows(None, "SELECT d, kind, emp_code, name, qty, note FROM dbo.cn_orders WHERE group_id = ? AND d BETWEEN ? AND ? ORDER BY id",
+    o = r.rows(None, "SELECT d, kind, emp_code, name, qty, note, menu FROM dbo.cn_orders WHERE group_id = ? AND d BETWEEN ? AND ? ORDER BY id",
                g["id"], days[0], days[-1])
     b = _billing(r)
     out_days = [{"d": d, "menu_aft": (svc.get(d) or {}).get("menu_aft"), "menu_night": (svc.get(d) or {}).get("menu_night"),
@@ -926,7 +928,7 @@ def cn_order_link_get(r, p_token):
                for p in r.rows(None, f"""SELECT emp_code, firstname_th, lastname_th FROM dbo.employees WHERE status = 'Active'
                                         AND (department IN ({marks}) OR section IN ({marks})) ORDER BY firstname_th""", *depts, *depts)]
     return {"group": {"name": g["name"], "coord": g.get("coord"), "kinds": _j(g.get("kinds"), list(KINDS))}, "days": out_days,
-            "orders": [{"d": str(x["d"])[:10], "kind": x["kind"], "emp_code": x["emp_code"], "name": x["name"], "qty": x["qty"], "note": x["note"]} for x in o],
+            "orders": [{"d": str(x["d"])[:10], "kind": x["kind"], "emp_code": x["emp_code"], "name": x["name"], "qty": x["qty"], "note": x["note"], "menu": x.get("menu")} for x in o],
             "cutoff": b["cutoff"], "prices": b["prices"], "people": ppl, "kinds": KINDS}
 
 
@@ -1039,7 +1041,7 @@ def cn_period_detail(r, p_from, p_to, p_grp):
         cid = grp.split(":", 1)[1]
         where, args = ("o.kind IN ('aft','ot') AND " + ("s.cook_id IS NULL" if cid in ("none", "None") else "s.cook_id = ?"),
                        [] if cid in ("none", "None") else [int(cid)])
-    o = r.rows(None, f"""SELECT o.d, o.kind, g.name grp, g.en_name, o.emp_code, o.name, o.qty, o.note FROM dbo.cn_orders o JOIN dbo.cn_groups g ON g.id = o.group_id
+    o = r.rows(None, f"""SELECT o.d, o.kind, g.name grp, g.en_name, o.emp_code, o.name, o.qty, o.note, o.menu FROM dbo.cn_orders o JOIN dbo.cn_groups g ON g.id = o.group_id
                         LEFT JOIN dbo.cn_service s ON s.d = o.d WHERE {where} AND o.d BETWEEN ? AND ? ORDER BY o.d, o.kind, g.name, o.id""", *args, f, t)
     for x in o:
         x["d"] = str(x["d"])[:10]

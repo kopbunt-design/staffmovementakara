@@ -1,6 +1,7 @@
 // สั่งอาหารกะบ่าย / OT / ชุดอาหารแห้งกะดึก ของกลุ่ม (ไม่ต้อง login) · user 2026-11-26 · ห้าม import js/app.js
 // ลิงก์ถาวรต่อกลุ่ม (HR เปลี่ยนได้) · เลือกวัน → ประเภท → ใส่รายชื่อ (ค้นจากพนักงานในแผนก หรือพิมพ์เอง) → บันทึก · ปิดรับตามเวลาที่ HR ตั้ง
 import { supabase } from "../js/supabase-config.js";
+import { menuOpts, menuCount, MENU_KINDS } from "../js/canteen-calc.js";
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -36,15 +37,21 @@ async function load(keep) {
 function pick() { rows = orders(day, kind).map(o => ({ ...o })); dirty = false; draw(); }
 function draw() {
   const dd = D.days.find(x => x.d === day), open = dd.open[kind], t = today();
+  // เลือกเมนูรายคน (กะบ่าย) เมื่อร้านแจ้งเมนูมาตั้งแต่ 2 อย่าง — user 2026-12-02
+  const opts = MENU_KINDS.includes(kind) ? menuOpts(dd.menu_aft) : [], pickMenu = opts.length > 1;
+  const chips = (r, i) => !pickMenu ? "" : `<div class="mn">${[...opts, ...(r.menu && !opts.includes(r.menu) ? [r.menu] : [])].map(o =>
+    `<button class="${r.menu === o ? "on" : ""} ${opts.includes(o) ? "" : "old"}" data-mi="${i}" data-mv="${esc(o)}" ${open ? "" : "disabled"} title="${opts.includes(o) ? "" : "เมนูนี้ไม่อยู่ในรายการของวันแล้ว"}">${r.menu === o ? "✓ " : ""}${esc(o)}</button>`).join("")}</div>`;
   $("#wrap").innerHTML = `<div class="card"><div class="days">${D.days.map(x => { const n = D.group.kinds.reduce((s, k) => s + cnt(x.d, k), 0);
       return `<button class="day ${x.d === day ? "on" : ""} ${x.d === t ? "today" : ""}" data-d="${x.d}"><small>${x.d === t ? "วันนี้" : WD[new Date(x.d + "T00:00:00Z").getUTCDay()]}</small><b>${+x.d.slice(8, 10)}</b><small>${TH_M[+x.d.slice(5, 7) - 1]}</small><i>${n ? n + " มื้อ" : ""}</i></button>`; }).join("")}</div>
-    ${dd.menu_aft || dd.menu_night || dd.note ? `<div class="menu">${dd.menu_aft ? `<div><span>เมนูกะบ่าย</span><b>${esc(dd.menu_aft)}</b></div>` : ""}${dd.menu_night ? `<div><span>ชุดกะดึก</span><b>${esc(dd.menu_night)}</b></div>` : ""}${dd.note ? `<div><span>หมายเหตุ</span>${esc(dd.note)}</div>` : ""}</div>`
+    ${dd.menu_aft || dd.menu_night || dd.note ? `<div class="menu">${dd.menu_aft ? `<div><span>เมนูกะบ่าย</span><b>${esc(opts.length > 1 ? opts.join(" · ") : dd.menu_aft)}</b></div>` : ""}${dd.menu_night ? `<div><span>ชุดกะดึก</span><b>${esc(dd.menu_night)}</b></div>` : ""}${dd.note ? `<div><span>หมายเหตุ</span>${esc(dd.note)}</div>` : ""}</div>`
       : `<div class="menu"><div><span>เมนู</span><span style="width:auto;font-weight:400">ร้านยังไม่แจ้งเมนูของวันนี้</span></div></div>`}</div>
   <div class="card"><div class="tabs">${D.group.kinds.map(k => `<button class="tab ${k === kind ? "on" : ""}" data-k="${k}">${ICON[k]} ${esc(D.kinds[k])} <em>${D.prices[k]}฿${cnt(day, k) ? ` · ${cnt(day, k)}` : ""}</em></button>`).join("")}</div>
     <div class="st ${open ? "" : "closed"}">${open ? `สั่ง/แก้ได้ถึง ${dTH(day)} เวลา ${esc(D.cutoff[kind])} น.` : `ปิดรับ${esc(D.kinds[kind])}ของวันนี้แล้ว — ต้องการแก้ ติดต่อ HR`}</div>
     ${open ? `<div class="add"><input id="q" list="ppl" placeholder="พิมพ์ชื่อหรือรหัสพนักงาน แล้วกด เพิ่ม" autocomplete="off"><button class="btn btn-p" id="addB">เพิ่ม</button></div>
       <datalist id="ppl">${D.people.map(p => `<option value="${esc(p.name)} (${esc(p.code)})">`).join("")}</datalist>` : ""}
-    <div class="list">${rows.map((r, i) => `<div class="row"><span class="n">${i + 1}</span><div class="nm"><b>${esc(r.name)}</b>${r.emp_code ? `<small>${esc(r.emp_code)}</small>` : ""}</div>
+    ${pickMenu && rows.length ? `<div class="msum">${menuCount(rows, opts).map(x => `<span class="${x.menu === "ไม่ระบุเมนู" ? "warn" : ""}">${esc(x.menu)} <b>${x.n}</b></span>`).join("")}</div>` : ""}
+    ${pickMenu && open ? `<div class="mhint">ติ๊กเมนูที่แต่ละคนต้องการ${rows.length > 1 ? ` · <a href="#" id="allM">ใช้เมนูเดียวกันทุกคน…</a>` : ""}</div>` : ""}
+    <div class="list">${rows.map((r, i) => `<div class="row"><span class="n">${i + 1}</span><div class="nm"><b>${esc(r.name)}</b>${r.emp_code ? `<small>${esc(r.emp_code)}</small>` : ""}${chips(r, i)}</div>
       ${open ? `<input class="q" type="number" min="1" max="200" value="${r.qty}" data-q="${i}" title="จำนวนมื้อ"><button class="x" data-x="${i}" aria-label="ลบ">×</button>` : `<b>${r.qty}</b>`}</div>`).join("")
       || `<div class="empty">ยังไม่มีรายชื่อ${open ? " — พิมพ์ชื่อด้านบน" : ""}</div>`}</div>
     ${open ? `<div class="tools"><button class="btn" id="copyY">ใช้รายชื่อจากวันก่อนหน้า</button><button class="btn" id="guest">+ แขก / ผู้รับเหมา (ใส่จำนวน)</button>${rows.length ? `<button class="btn" id="clr">ล้างทั้งหมด</button>` : ""}</div>` : ""}</div>`;
@@ -57,6 +64,10 @@ function draw() {
   document.querySelectorAll("[data-d]").forEach(b => b.onclick = () => { if (dirty && !confirm("ยังไม่ได้บันทึก — เปลี่ยนวันเลยไหม")) return; day = b.dataset.d; pick(); });
   document.querySelectorAll("[data-k]").forEach(b => b.onclick = () => { if (dirty && !confirm("ยังไม่ได้บันทึก — เปลี่ยนประเภทเลยไหม")) return; kind = b.dataset.k; pick(); });
   document.querySelectorAll("[data-x]").forEach(b => b.onclick = () => { rows.splice(+b.dataset.x, 1); dirty = true; draw(); });
+  document.querySelectorAll("[data-mi]").forEach(b => b.onclick = () => { const r = rows[+b.dataset.mi]; r.menu = r.menu === b.dataset.mv ? null : b.dataset.mv; dirty = true; draw(); });
+  $("#allM") && ($("#allM").onclick = e => { e.preventDefault();
+    const v = prompt(`เมนูสำหรับทุกคนที่ยังไม่ได้เลือก — พิมพ์เลข\n${opts.map((o, i) => `${i + 1}. ${o}`).join("\n")}`); const o = opts[+v - 1];
+    if (!o) return; for (const r of rows) if (!r.menu) r.menu = o; dirty = true; draw(); });
   document.querySelectorAll("[data-q]").forEach(b => b.onchange = () => { rows[+b.dataset.q].qty = Math.max(1, Math.min(200, +b.value || 1)); dirty = true; draw(); });
   if (!open) return;
   const q = $("#q");
@@ -73,7 +84,8 @@ function draw() {
     const prev = D.days.filter(x => x.d < day).reverse().find(x => cnt(x.d, kind));
     if (!prev) { toast("ไม่มีรายชื่อของวันก่อนหน้า", true); return; }
     const have = new Set(rows.map(r => r.emp_code || r.name));
-    for (const o of orders(prev.d, kind)) if (!have.has(o.emp_code || o.name)) rows.push({ emp_code: o.emp_code, name: o.name, qty: o.qty });
+    const mo = menuOpts(D.days.find(x => x.d === day).menu_aft);
+    for (const o of orders(prev.d, kind)) if (!have.has(o.emp_code || o.name)) rows.push({ emp_code: o.emp_code, name: o.name, qty: o.qty, menu: mo.includes(o.menu) ? o.menu : null });
     dirty = true; draw(); toast(`ดึงรายชื่อจาก ${dTH(prev.d)} แล้ว — ตรวจแล้วกดบันทึก`);
   };
   $("#guest").onclick = () => {
@@ -87,6 +99,9 @@ $("#save").onclick = async () => {
   const by = $("#by").value.trim();
   if (!by) { toast("ใส่ชื่อผู้สั่งก่อน", true); $("#by").focus(); return; }
   lsSet("cn_by", by);
+  const dd = D.days.find(x => x.d === day), opts = MENU_KINDS.includes(kind) ? menuOpts(dd.menu_aft) : [];
+  const miss = opts.length > 1 ? rows.filter(r => !r.menu).length : 0;
+  if (miss && !confirm(`ยังไม่ได้เลือกเมนู ${miss} รายการ — บันทึกเลยไหม (เลือกทีหลังได้จนถึงเวลาปิดรับ)`)) return;
   $("#save").disabled = true;
   const { data, error } = await supabase.rpc("cn_order_link_decide", { p_token: token, p_d: day, p_kind: kind, p_rows: rows, p_by: by });
   if (error) { toast(error.message, true); $("#save").disabled = false; return; }

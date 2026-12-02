@@ -42,6 +42,12 @@ input:focus { outline: none; border-color: var(--navy); }
 .row .n { width: 26px; color: var(--ink-3); font-size: 13px; text-align: right; flex: none; }
 .row .nm { flex: 1; min-width: 0; } .row .nm small { display: block; color: var(--ink-3); font-size: 12px; }
 .row input.q { width: 64px; height: 36px; text-align: center; } .row .x { border: 0; background: none; color: var(--ink-3); font-size: 20px; cursor: pointer; width: 34px; height: 34px; }
+.mn { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.mn button { border: 1.5px solid var(--line); background: #fff; border-radius: 999px; padding: 4px 11px; font: inherit; font-size: 13px; color: var(--ink-2); cursor: pointer; }
+.mn button.on { background: var(--navy); border-color: var(--navy); color: #fff; font-weight: 600; }
+.mn button.old { border-style: dashed; text-decoration: line-through; } .mn button:disabled { cursor: default; opacity: .85; }
+.msum { display: flex; flex-wrap: wrap; gap: 6px; padding: 12px 14px 0; } .msum span { background: #EEF2F8; border-radius: 10px; padding: 4px 10px; font-size: 13px; }
+.msum span.warn { background: #FFF4DC; color: #8a5a00; } .mhint { padding: 8px 14px 0; font-size: 13px; color: var(--ink-3); } .mhint a { color: var(--navy); }
 .empty { padding: 26px 14px; text-align: center; color: var(--ink-3); }
 .tools { display: flex; gap: 8px; padding: 6px 14px 14px; flex-wrap: wrap; } .tools .btn { height: 36px; font-size: 13px; }
 .bar { position: fixed; left: 0; right: 0; bottom: 0; background: #fff; border-top: 1px solid var(--line); box-shadow: 0 -8px 24px -12px rgba(16,32,70,.25); }
@@ -62,6 +68,6 @@ input:focus { outline: none; border-color: var(--navy); }
 <div class="bar" id="bar" hidden><div class="in"><div class="t"><b id="tot">0</b> มื้อ<small id="totS"></small></div>
   <input id="by" placeholder="ชื่อผู้สั่ง" autocomplete="name"><button class="btn btn-p" id="save">บันทึก</button></div></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script type="module" src="/canteen/o.js?v=2"></script>
+<script type="module" src="/canteen/o.js?v=3"></script>
 </body>
 </html>
