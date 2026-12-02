@@ -331,7 +331,9 @@ the shop bills per period (1–15 / 16–end) from those. Must NOT import `js/ap
 - Unit word is **"มื้อ"** everywhere (user 2026-11-27, replaced "อิ่ม"; night sets may say "ชุด").
 - OT meals: ordered on the same group link (user: "เอามาจาก workflow ของระบบอื่น" read as reuse the afternoon-order workflow).
 
-## AKARA People Connect (`connect/`) — employee annual update at `/connect` (no Microsoft login)
+## Akara HR Self-Service (`connect/`) — employee annual update at `/connect` (no Microsoft login)
+
+Renamed from "AKARA People Connect" the same day (user's choice); path stays `/connect`, code/tables keep `annual`/`af_`. Login page redesigned (user disliked the first): split navy panel + card, 5-box password, year/deadline from public `af_my_info`.
 
 User, 2026-12-02 (layout from the user's mockup: numbered cards with "อัปเดต →", AIA note at the bottom). Employees log in with emp
 code + **last 5 ID digits** (from `af_ids` set by HR → `tax_people.tax_id` → `pvd_members.id_card` → `emp_contracts.id_card` →
@@ -343,7 +345,7 @@ business refusals come back as `{blocked}` / `{expired}`, never errors, so guard
   Resubmitting = new row, the previous one `cancelled` (latest wins). Deadline `settings.deadline` (default **2026-12-20**, user)
   closes everything automatically; HR can close single forms.
 - **PVD forms also insert a `fund_form_submission`** (form_type pvd, `invite_id` NULL, payload `source: people_connect`) so HR
-  continues in Akara Fund `#/forms` (accept → committee); status shown in People Connect is read from it. Who may press what =
+  continues in Akara Fund `#/forms` (accept → committee); status shown in HR Self-Service is read from it. Who may press what =
   `pvdGate` (js) / `pvd_gate` (py), same rules: apply only if never a member / declined and past probation (day 119); left the
   fund while employed = never (user 2026-11-13); rate/beneficiary change only for members. Popup explains the block.
 - ล.ย.01 items and caps (`LY_ITEMS` in `js/annual-calc.js`) follow tax year 2569 (researched 2026-12-02, Krungsri/Thairath

@@ -1,4 +1,4 @@
-// ===== People Connect — หน้า HR (/connect/hr.html) · user 2026-12-02 =====
+// ===== HR Self-Service — หน้า HR (/connect/hr.html) · user 2026-12-02 =====
 // ดูคำขอที่พนักงานส่งจาก /connect · รับเรื่อง/ส่งกลับ (ผู้รับผลประโยชน์บริษัท · ล.ย.01) · คำขอกองทุนสำรองฯ ทำต่อใน Akara Fund
 // ใครยังไม่ส่ง · ใครเข้าระบบไม่ได้ (ตั้งเลข 5 ตัวท้ายให้) · Excel ล.ย.01 ไปคีย์ระบบเงินเดือน · ข้อมูล azure-app/annual.py · ห้าม import js/app.js
 import { supabase } from "../js/supabase-config.js";
@@ -45,7 +45,7 @@ async function boot() {
   const { data: perms } = await supabase.rpc("my_permissions");
   S.perms = new Set((perms || []).map(p => typeof p === "string" ? p : p.perm_key || p.key));
   const name = session.user.user_metadata?.full_name || session.user.email || "";
-  if (!S.perms.has("page.annual")) { render(`<div class="empty">บัญชีนี้ยังไม่มีสิทธิ์ใช้ People Connect — ให้ Admin เพิ่มสิทธิ์ “People Connect · อัปเดตข้อมูลประจำปี” ที่ User Management</div>`); return; }
+  if (!S.perms.has("page.annual")) { render(`<div class="empty">บัญชีนี้ยังไม่มีสิทธิ์ใช้ HR Self-Service — ให้ Admin เพิ่มสิทธิ์ “HR Self-Service · อัปเดตข้อมูลประจำปี” ที่ User Management</div>`); return; }
   try { await load(); } catch (e) { render(`<div class="card card-b"><b>โหลดข้อมูลไม่สำเร็จ</b><p class="muted">${esc(e.message)}</p></div>`); return; }
   $("#fxUser").innerHTML = `<div class="av">${esc(ini(name))}</div><div><b>${esc(name)}</b><span>${W() ? "จัดการคำขอ" : "ดูอย่างเดียว"}</span></div>`;
   window.addEventListener("hashchange", route);
@@ -80,7 +80,7 @@ function overview() {
       <div class="pcx-mini">${wait ? `<span class="chip chip-blue">รอตรวจ ${wait}</span> ` : ""}${rej ? `<span class="chip chip-red">ส่งกลับ ${rej}</span> ` : ""}${f.pvd ? "ทำต่อใน Akara Fund › แบบฟอร์มกองทุน" : (S.B.settings.closed || []).includes(f.key) ? "ปิดรับ" : ""}</div>
       ${f.pvd ? "" : `<div class="pcx-prog"><i style="width:${pc}%"></i></div>`}</div>`;
   }).join("");
-  render(`${head("People Connect", `อัปเดตข้อมูลประจำปี ${esc(st.cycle)}`, `พนักงานส่งเองที่ <a href="/connect/" target="_blank">/connect</a> · เข้าด้วยรหัสพนักงาน + เลขบัตร 5 ตัวท้าย`,
+  render(`${head("HR Self-Service", `อัปเดตข้อมูลประจำปี ${esc(st.cycle)}`, `พนักงานส่งเองที่ <a href="/connect/" target="_blank">/connect</a> · เข้าด้วยรหัสพนักงาน + เลขบัตร 5 ตัวท้าย`,
       `<button class="btn" id="bCopy">คัดลอกลิงก์ + ข้อความประกาศ</button>`)}
     <div class="kpis">
       ${kpi("#/settings", "", "กำหนดส่ง", st.deadline ? A.thDate(st.deadline) : "ไม่กำหนด", left == null ? "" : left < 0 ? "ปิดรับแล้ว" : left === 0 ? "วันนี้วันสุดท้าย" : `เหลือ ${left} วัน`)}
@@ -172,7 +172,7 @@ async function openSub(id) {
   };
   $("#fxDrawer").querySelectorAll("[data-a]").forEach(b => b.onclick = async () => {
     const st = b.dataset.a;
-    const go = async note => { await rpc("af_set_status", { p_id: X.id, p_status: st, p_note: note || null }); toast(st === "accepted" ? "รับเรื่องแล้ว" : st === "rejected" ? "ส่งกลับแล้ว — พนักงานเห็นเหตุผลในหน้า People Connect" : "เปลี่ยนสถานะแล้ว", "success");
+    const go = async note => { await rpc("af_set_status", { p_id: X.id, p_status: st, p_note: note || null }); toast(st === "accepted" ? "รับเรื่องแล้ว" : st === "rejected" ? "ส่งกลับแล้ว — พนักงานเห็นเหตุผลในหน้า HR Self-Service" : "เปลี่ยนสถานะแล้ว", "success");
       close(); await load(); route(); };
     if (st !== "rejected") return go().catch(e => toast(e.message, "error"));
     modal("ส่งกลับให้แก้ไข", `<label class="fld"><span>เหตุผล (พนักงานจะเห็นข้อความนี้)</span><textarea class="inp" id="rNote" style="height:90px;padding:10px" placeholder="เช่น หนังสือรับรองเบี้ยประกันไม่ใช่ปีนี้ / รูปอ่านไม่ออก"></textarea></label>`, "ส่งกลับ",

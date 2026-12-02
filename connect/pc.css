@@ -225,3 +225,58 @@ select.pc-i { appearance: none; background: #fff url("data:image/svg+xml,%3Csvg 
 .pc-tbl .cap { display: block; font-weight: 400; color: var(--ink-3); font-size: 12px; }
 .pc-back svg, .ly-up svg, .pc-btn svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
 .pc-back, .ly-up { white-space: nowrap; }
+
+/* ---------- หน้าเข้าระบบ (ออกแบบใหม่ 2026-12-02): แบ่งซ้าย navy / ขวาการ์ด · มือถือ = แผงบนสั้น + การ์ดซ้อนขึ้นมา */
+body.is-auth .pc-top, body.is-auth .pc-foot { display: none; }
+body.is-auth .pc-main { max-width: none; padding: 0; }
+.pc-auth { min-height: 100vh; display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); }
+.pc-auth-l { position: relative; overflow: hidden; color: #fff; display: flex; align-items: center; justify-content: center; padding: 48px 56px;
+  background: radial-gradient(60% 55% at 100% 0%, rgba(231,198,106,.28), transparent 70%), radial-gradient(70% 60% at 0% 100%, rgba(60,84,143,.55), transparent 70%),
+  linear-gradient(160deg, #22325C 0%, #17223F 60%, #111A31 100%); }
+.pc-auth-l::before, .pc-auth-l::after { content: ""; position: absolute; border-radius: 50%; border: 1px solid rgba(231,198,106,.18); pointer-events: none; }
+.pc-auth-l::before { width: 520px; height: 520px; right: -200px; bottom: -220px; box-shadow: 0 0 0 60px rgba(231,198,106,.04), 0 0 0 120px rgba(231,198,106,.025); }
+.pc-auth-l::after { width: 180px; height: 180px; left: -60px; top: -60px; border-color: rgba(255,255,255,.08); }
+.pc-auth-in { position: relative; max-width: 460px; width: 100%; animation: rise .5s ease both; }
+.pc-auth-brand { display: flex; align-items: center; gap: 10px; font-size: 15px; color: #D7DEEE; margin-bottom: 44px; }
+.pc-auth-brand b { color: #fff; }
+.pc-auth-tag { display: inline-block; font-size: 12.5px; letter-spacing: .08em; color: var(--gold-2); border: 1px solid rgba(231,198,106,.4); border-radius: 999px; padding: 3px 12px; }
+.pc-auth-l h1 { font-family: "Noto Sans Thai", sans-serif; font-weight: 800; font-size: clamp(34px, 4.4vw, 52px); line-height: 1.18; margin: 16px 0 10px; letter-spacing: -.01em; }
+.pc-auth-l h1 span { background: linear-gradient(90deg, var(--gold-2), #F3DDA0); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.pc-auth-sub { color: #B9C3DB; margin: 0 0 30px; font-size: 15.5px; }
+.pc-auth-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+.pc-auth-list li { display: flex; gap: 14px; align-items: center; background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.08); border-radius: 14px; padding: 12px 16px;
+  backdrop-filter: blur(4px); font-weight: 600; }
+.pc-auth-list li b { width: 32px; height: 32px; border-radius: 50%; flex: none; display: grid; place-items: center; background: linear-gradient(150deg, var(--gold-2), var(--gold)); color: var(--navy); font-size: 14px; }
+.pc-auth-list small { display: block; font-weight: 400; color: #AEB8D2; font-size: 12.5px; }
+.pc-auth-due { margin-top: 28px; display: inline-flex; align-items: baseline; gap: 10px; flex-wrap: wrap; font-size: 14px; color: #C9D2E8; }
+.pc-auth-due b { color: #fff; font-size: 17px; } .pc-auth-due em { font-style: normal; background: rgba(231,198,106,.18); color: var(--gold-2); border-radius: 999px; padding: 2px 10px; font-size: 12.5px; font-weight: 600; }
+.pc-auth-due.late b { color: #FFB4AE; }
+.pc-auth-r { display: flex; align-items: center; justify-content: center; padding: 40px 24px; background:
+  radial-gradient(50% 40% at 50% 0%, rgba(201,161,59,.08), transparent 70%), var(--cream); }
+.pc-auth-card { width: 100%; max-width: 400px; background: #fff; border-radius: 24px; padding: 34px 32px 26px; border: 1px solid var(--line-2);
+  box-shadow: 0 1px 0 rgba(29,43,79,.04), 0 24px 60px -28px rgba(29,43,79,.35); animation: rise .5s .08s ease both; }
+.pc-auth-logo { height: 40px; display: block; margin-bottom: 22px; }
+.pc-auth-card h2 { font-family: "Noto Sans Thai", sans-serif; font-size: 26px; margin: 0; color: var(--navy); }
+.pc-auth-hint { margin: 2px 0 22px; color: var(--ink-3); font-size: 14px; }
+.pc-pin { display: grid; grid-template-columns: repeat(5, 1fr) auto; gap: 8px; align-items: center; }
+.pc-pin input { width: 100%; height: 54px; border: 1.5px solid var(--line); border-radius: 12px; text-align: center; font-size: 22px; font-weight: 700; color: var(--navy);
+  background: #FBFBFD; -webkit-text-security: disc; transition: border-color .15s, box-shadow .15s, background .15s; padding: 0; }
+.pc-pin.show input { -webkit-text-security: none; }
+.pc-pin input:focus { outline: 0; border-color: var(--navy-3); background: #fff; box-shadow: 0 0 0 4px rgba(60,84,143,.14); }
+.pc-eye { border: 0; background: none; color: var(--navy-3); font-weight: 600; font-size: 13px; cursor: pointer; padding: 0 2px; }
+.pc-alpha { border: 0; background: none; color: var(--ink-3); font-size: 12.5px; cursor: pointer; padding: 6px 0 0; text-decoration: underline; text-underline-offset: 3px; }
+.pc-auth-card .pc-btn.block { margin-top: 18px; height: 52px; border-radius: 12px; font-size: 16px;
+  background: linear-gradient(180deg, var(--navy-2), var(--navy)); box-shadow: 0 10px 20px -12px rgba(29,43,79,.7); }
+.pc-auth-foot { display: flex; gap: 8px; margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--line-2); font-size: 12.5px; color: var(--ink-3); line-height: 1.5; }
+@media (max-width: 860px) {
+  .pc-auth { grid-template-columns: 1fr; min-height: 0; }
+  .pc-auth-l { padding: 28px 20px 84px; }
+  .pc-auth-brand { margin-bottom: 22px; }
+  .pc-auth-l h1 { font-size: 32px; margin-top: 12px; }
+  .pc-auth-sub { margin-bottom: 0; }
+  .pc-auth-list, .pc-auth-l::before { display: none; }
+  .pc-auth-due { margin-top: 14px; }
+  .pc-auth-r { padding: 0 16px 32px; margin-top: -60px; background: none; position: relative; }
+  .pc-auth-card { padding: 26px 20px 20px; }
+  .pc-pin input { height: 50px; }
+}

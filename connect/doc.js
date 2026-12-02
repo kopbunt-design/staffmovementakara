@@ -1,4 +1,4 @@
-// ===== People Connect — แบบพิมพ์ A4: AKR-OHR-FM-028 (ผู้รับผลประโยชน์สวัสดิการบริษัท) และ ล.ย.01 =====
+// ===== HR Self-Service — แบบพิมพ์ A4: AKR-OHR-FM-028 (ผู้รับผลประโยชน์สวัสดิการบริษัท) และ ล.ย.01 =====
 // ใช้ร่วมกันระหว่างหน้าพนักงาน (connect/me.js) และหน้า HR (connect/hr.js) · ห้าม import js/app.js
 // FM-028: ข้อความ/การจัดวางตามไฟล์ "AKR-OHR-FM-028 - แต่งตั้งผู้รับผลประโยชน์กรณีเสียชีวิต 6.pdf" (Rev. 00, 25-Feb-2026)
 // ล.ย.01: ช่องตามแบบกรมสรรพากร (loryor01_290362) + รายการลดหย่อนที่เพิ่มหลังปี 2562 (LY_ITEMS ใน js/annual-calc.js)
@@ -42,7 +42,7 @@ export function fm028(sub) {
       ต่อบริษัทเพิ่มเติมอีก</p>
     <div class="sigs">${sign("พนักงานผู้แสดงเจตนา", sub.emp_name, sigOk(p.signature), thDate(sub.submitted_at))}${sign("พยาน / ผู้รับรอง", "", "", "")}</div>
     <div class="foot"><span>AKR-OHR-FM-028 Rev. 00</span><span>Effective Date:25-Feb-2026</span><span>Page 1 of 1</span></div>
-    ${sub.id ? `<div class="ref">ส่งออนไลน์ผ่าน AKARA People Connect · #${sub.id} · ${esc(new Date(sub.submitted_at).toLocaleString("th-TH"))}</div>` : ""}
+    ${sub.id ? `<div class="ref">ส่งออนไลน์ผ่าน Akara HR Self-Service · #${sub.id} · ${esc(new Date(sub.submitted_at).toLocaleString("th-TH"))}</div>` : ""}
   </section>`;
 }
 
@@ -97,7 +97,7 @@ export function ly01(sub, files = []) {
     <div class="sigs one">${sign("ผู้มีเงินได้", sub.emp_name, sigOk(p.signature), thDate(sub.submitted_at))}</div>
     <div class="ly-n">หมายเหตุ : (1) ปีภาษี หมายถึง เดือนมกราคม – ธันวาคม (2) กรณีหักค่าลดหย่อนต้องมีการจ่ายจริงในปีที่แจ้งรายการ และต้องแนบสำเนาหลักฐานแสดงสิทธิในการหักลดหย่อน
       (3) ให้แจ้งรายการเพื่อการหักลดหย่อนก่อนถูกหักภาษี และทุกครั้งที่มีการเปลี่ยนแปลงรายการข้างต้น</div>
-    ${sub.id ? `<div class="ref">ส่งออนไลน์ผ่าน AKARA People Connect · #${sub.id}</div>` : ""}
+    ${sub.id ? `<div class="ref">ส่งออนไลน์ผ่าน Akara HR Self-Service · #${sub.id}</div>` : ""}
   </section>`;
 }
 

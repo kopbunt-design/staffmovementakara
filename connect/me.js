@@ -1,4 +1,4 @@
-// ===== AKARA People Connect — หน้าพนักงาน (/connect) · user 2026-12-02 =====
+// ===== Akara HR Self-Service — หน้าพนักงาน (/connect) · user 2026-12-02 =====
 // เข้าด้วยรหัสพนักงาน + เลขบัตร 5 ตัวท้าย → token (sessionStorage) → เลือกเรื่อง → กรอก → ลงชื่อบนจอ → ส่ง → พิมพ์/บันทึก PDF
 // ข้อมูล/ตรวจซ้ำ azure-app/annual.py (af_my_*) · กติกา js/annual-calc.js · แบบพิมพ์ ./doc.js · ห้าม import js/app.js
 import { supabase } from "../js/supabase-config.js";
@@ -33,6 +33,7 @@ async function call(name, args) {
   return data;
 }
 function logout(msg = "") {
+  S.pw = "";
   if (S.token) supabase.rpc("af_my_logout", { p_token: S.token });
   S.token = null; S.me = null; S.d = {}; store.set("pc_tok", null); S.err = msg; go("login");
 }
@@ -41,6 +42,7 @@ function go(v) { S.view = v; if (v !== "login") S.err = ""; render(); window.scr
 // ---------------------------------------------------------------- render
 function render() {
   const w = document.getElementById("pcWho");
+  document.body.classList.toggle("is-auth", S.view === "login");
   w.innerHTML = S.me ? `<span>${esc(S.me.name)} · ${esc(S.me.emp_code)}</span><button data-act="logout">ออกจากระบบ</button>` : "";
   const v = { login, home, guide, done: doneView, benef_co: benefForm, ly01: lyForm, pvd_apply: pvdForm, pvd_rate: pvdForm, pvd_benef: pvdForm }[S.view] || home;
   $app.innerHTML = v();
@@ -55,17 +57,37 @@ const dueInfo = () => {
     : `<div class="pc-due">📅 ส่งภายใน <b>${esc(A.thDate(dl))}</b> · ${left === 0 ? "วันนี้วันสุดท้าย" : `เหลืออีก ${left} วัน`}</div>`;
 };
 
+// หน้าเข้าระบบ (ออกแบบใหม่ 2026-12-02 — user ไม่ชอบแบบแรก): ซ้าย = แผง navy บอกว่าทำอะไรได้ · ขวา = การ์ดเข้าระบบ
+// รหัสผ่าน = ช่อง 5 ช่อง (พิมพ์แล้วเลื่อนเอง · วางทั้ง 5 ตัวได้ · ชาวต่างชาติสลับเป็นตัวอักษรได้)
+const LOGIN_ITEMS = [["ผู้รับผลประโยชน์สวัสดิการบริษัท", "กรณีเสียชีวิต"], ["ค่าลดหย่อนภาษี ล.ย.01", "แนบหลักฐานในเว็บได้เลย"],
+  ["กองทุนสำรองเลี้ยงชีพ", "สมัคร · อัตราเงินสะสม · ผู้รับผลประโยชน์"]];
 function login() {
-  return `<div class="pc-login">
-    <div class="pc-hero"><h1>อัปเดตข้อมูล<br><em>ประจำปี</em></h1><p>ผู้รับผลประโยชน์ · ค่าลดหย่อนภาษี · กองทุนสำรองเลี้ยงชีพ</p></div>
-    <form class="pc-panel" data-act="login">
+  const inf = S.info || {}, cyc = inf.cycle || A.defaultTaxYear(new Date(Date.now() + 7 * 3600e3).toISOString());
+  const left = inf.deadline && inf.today ? Math.round((Date.parse(inf.deadline) - Date.parse(inf.today)) / 864e5) : null;
+  const pw = (S.pw || "").padEnd(5).split("");
+  return `<div class="pc-auth">
+    <section class="pc-auth-l"><div class="pc-auth-in">
+      <div class="pc-auth-brand"><span class="pc-a">A</span><span>AKARA <b>HR Self-Service</b></span></div>
+      <div class="pc-auth-tag">อัปเดตข้อมูลประจำปี</div>
+      <h1>ข้อมูลของคุณ<br><span>ปี ${esc(cyc)}</span></h1>
+      <p class="pc-auth-sub">ตรวจและอัปเดตด้วยตัวเองได้ทุกที่ ใช้เวลาไม่กี่นาที</p>
+      <ul class="pc-auth-list">${LOGIN_ITEMS.map(([t, s], i) => `<li><b>${i + 1}</b><div>${esc(t)}<small>${esc(s)}</small></div></li>`).join("")}</ul>
+      ${inf.deadline ? `<div class="pc-auth-due ${left < 0 ? "late" : ""}"><span>${left < 0 ? "ปิดรับแล้ว" : "ส่งภายใน"}</span><b>${esc(A.thDate(inf.deadline))}</b>${left >= 0 ? `<em>${left === 0 ? "วันสุดท้าย" : `อีก ${left} วัน`}</em>` : ""}</div>` : ""}
+    </div></section>
+    <section class="pc-auth-r"><form class="pc-auth-card" data-act="login" autocomplete="on">
+      <img src="/assets/logo.png" alt="Akara Resources" class="pc-auth-logo">
+      <h2>เข้าสู่ระบบ</h2><p class="pc-auth-hint">สำหรับพนักงานบริษัท อัครา รีซอร์สเซส</p>
       ${errBox()}
-      <label class="pc-f"><span>รหัสพนักงาน</span><input class="pc-i" name="code" value="${esc(S.code)}" placeholder="เช่น AKR23030950" autocomplete="username" autocapitalize="characters" required></label>
-      <label class="pc-f"><span>รหัสผ่าน <em>· เลขบัตรประชาชน 5 ตัวท้าย</em></span><input class="pc-i big" name="pw" type="password" inputmode="numeric" maxlength="5" autocomplete="current-password" placeholder="•••••" required></label>
+      <label class="pc-f"><span>รหัสพนักงาน</span><input class="pc-i" name="code" value="${esc(S.code)}" placeholder="AKR…" autocomplete="username" autocapitalize="characters" spellcheck="false" required></label>
+      <div class="pc-f"><span>รหัสผ่าน <em>· เลขบัตรประชาชน 5 ตัวท้าย</em></span>
+        <div class="pc-pin ${S.pwShow ? "show" : ""}">${pw.map((c, i) => `<input data-pin="${i}" maxlength="1" value="${esc(c.trim())}" inputmode="${S.pwAlpha ? "text" : "numeric"}" autocomplete="${i ? "off" : "one-time-code"}" aria-label="ตัวที่ ${i + 1}">`).join("")}
+          <button type="button" class="pc-eye" data-act="pweye" aria-label="แสดง/ซ่อน">${S.pwShow ? "ซ่อน" : "แสดง"}</button></div>
+        <button type="button" class="pc-alpha" data-act="pwalpha">${S.pwAlpha ? "ใช้แป้นตัวเลข" : "ชาวต่างชาติ: เลขมีตัวอักษร?"}</button></div>
       <button class="pc-btn block" ${S.busy ? "disabled" : ""}>${S.busy ? '<span class="pc-spin"></span> กำลังตรวจสอบ…' : "เข้าสู่ระบบ →"}</button>
-      <div class="pc-hint">ชาวต่างชาติ: ใช้ 5 ตัวท้ายของเลขที่ HR แจ้ง · ใส่ผิดเกิน 8 ครั้ง ระบบล็อก 30 นาที · เข้าไม่ได้ติดต่อฝ่ายทรัพยากรบุคคล</div>
-    </form></div>`;
+      <div class="pc-auth-foot"><span>🔒</span><span>ใส่ผิดเกิน 8 ครั้ง ระบบล็อก 30 นาที · เข้าไม่ได้ ติดต่อฝ่ายทรัพยากรบุคคล</span></div>
+    </form></section></div>`;
 }
+const pinVal = () => [...document.querySelectorAll("[data-pin]")].map(x => x.value).join("").toUpperCase();
 
 function pvdChip(f) {
   const p = S.me.pvd, rate = p?.emp_rate != null ? Math.round(p.emp_rate * 100) : null;
@@ -391,7 +413,7 @@ async function submit() {
 $app.addEventListener("submit", async e => {
   const fm = e.target.closest("form[data-act=login]"); if (!fm) return;
   e.preventDefault();
-  const code = fm.code.value.trim().toUpperCase(), pw = fm.pw.value.trim().toUpperCase();
+  const code = fm.code.value.trim().toUpperCase(), pw = pinVal(); S.pw = pw;
   S.code = code;
   if (!/^[0-9A-Z]{5}$/.test(pw)) { S.err = "รหัสผ่านคือเลขบัตรประชาชน 5 ตัวท้าย"; render(); return; }
   S.busy = true; S.err = ""; render();
@@ -407,6 +429,8 @@ document.addEventListener("click", e => {
   const b = e.target.closest("[data-act]"); if (!b || b.tagName === "FORM" || b.dataset.act === "consent") return;
   const a = b.dataset.act, d = S.d[S.view];
   if (a === "logout") return logout();
+  if (a === "pweye" || a === "pwalpha") { S.pw = pinVal(); S.code = document.querySelector("[name=code]")?.value || S.code;
+    if (a === "pweye") S.pwShow = !S.pwShow; else S.pwAlpha = !S.pwAlpha; render(); return; }
   if (a === "home") { e.preventDefault(); return go("home"); }
   if (a === "guide") { e.preventDefault(); return go("guide"); }
   if (a === "back_ly") return go("ly01");
@@ -426,7 +450,15 @@ document.addEventListener("click", e => {
     if (x?.id && !x.sub_id) supabase.rpc("af_my_file_del", { p_token: S.token, p_id: x.id }); return render(); }
 });
 $app.addEventListener("input", e => {
-  const t = e.target, d = S.d[S.view]; if (!d) return;
+  const t = e.target;
+  if (t.dataset.pin != null) {                    // ช่องรหัสผ่าน: เลื่อนไปช่องถัดไป · วางทั้งชุดได้
+    const v = t.value.replace(/[^0-9a-z]/gi, "").toUpperCase(), all = [...document.querySelectorAll("[data-pin]")], i = +t.dataset.pin;
+    if (v.length > 1) { v.slice(0, 5 - i).split("").forEach((c, k) => { all[i + k].value = c; }); all[Math.min(4, i + v.length - 1)].focus(); }
+    else { t.value = v; if (v && i < 4) all[i + 1].focus(); }
+    if (pinVal().length === 5 && document.querySelector("[name=code]").value.trim()) document.querySelector("form[data-act=login] .pc-btn").focus();
+    return;
+  }
+  const d = S.d[S.view]; if (!d) return;
   if (t.dataset.b != null) {
     const bb = d.beneficiaries[+t.dataset.b]; bb[t.dataset.k] = t.value;
     if (t.dataset.k === "relation") return render();
@@ -439,6 +471,13 @@ $app.addEventListener("input", e => {
   if (t.dataset.dspec != null) d.donate_spec = t.value;
   if (t.dataset.lt) d[t.dataset.lt] = t.value;
   if (t.dataset.ad) d.addr[t.dataset.ad] = t.value;
+});
+$app.addEventListener("keydown", e => {
+  const t = e.target; if (t.dataset.pin == null) return;
+  const all = [...document.querySelectorAll("[data-pin]")], i = +t.dataset.pin;
+  if (e.key === "Backspace" && !t.value && i > 0) { all[i - 1].value = ""; all[i - 1].focus(); e.preventDefault(); }
+  if (e.key === "ArrowLeft" && i > 0) all[i - 1].focus();
+  if (e.key === "ArrowRight" && i < 4) all[i + 1].focus();
 });
 $app.addEventListener("change", e => {
   const t = e.target, d = S.d[S.view];
@@ -453,5 +492,6 @@ $app.addEventListener("change", e => {
     try { const r = await call("af_my_get", { p_token: S.token }); S.me = r.me; return go("home"); }
     catch (_) { /* หมดเวลา → หน้าเข้าระบบ */ }
   }
+  try { const { data } = await supabase.rpc("af_my_info", {}); S.info = data; } catch (_) { /* ไม่มีก็แสดงหน้าเข้าได้ */ }
   go("login");
 })();

@@ -1,5 +1,5 @@
 """
-AKARA People Connect (/connect) — พนักงานอัปเดตข้อมูลประจำปีเอง (user 2026-12-02)
+Akara HR Self-Service (/connect) — พนักงานอัปเดตข้อมูลประจำปีเอง (user 2026-12-02)
 เข้าด้วยรหัสพนักงาน + เลขบัตรประชาชน 5 ตัวท้าย (ไม่ต้องมีบัญชี Microsoft) → ได้ session token 2 ชม.
 
 แบบฟอร์ม (กติกาฝั่งหน้าเว็บ js/annual-calc.js — ตรวจซ้ำที่นี่):
@@ -31,7 +31,7 @@ from datetime import datetime, timedelta, timezone
 from hooks import HookError as E
 
 FUNCS = {}
-PUBLIC = {"af_my_login", "af_my_get", "af_my_submit", "af_my_upload", "af_my_file_del", "af_my_logout"}
+PUBLIC = {"af_my_info", "af_my_login", "af_my_get", "af_my_submit", "af_my_upload", "af_my_file_del", "af_my_logout"}
 BUCKET = "annual-files"
 
 
@@ -57,8 +57,8 @@ _DDL = {
     "af_log": """id BIGINT IDENTITY(1,1) NOT NULL PRIMARY KEY, at DATETIMEOFFSET NOT NULL, by_name NVARCHAR(200) NULL,
         emp_code NVARCHAR(40) NULL, action NVARCHAR(40) NOT NULL, detail NVARCHAR(2000) NULL""",
 }
-PERMS = [("page.annual", "page", "People Connect · อัปเดตข้อมูลประจำปี", "ดูคำขอที่พนักงานส่ง (ผู้รับผลประโยชน์ · ล.ย.01 · กองทุน) (/connect/hr.html)", "page.fundforms"),
-         ("data.annual.write", "data", "จัดการ People Connect", "รับเรื่อง/ส่งกลับคำขอ ตั้งค่าเปิด-ปิดรับ ตั้งเลขยืนยันตัวให้พนักงาน", "data.fundforms.write")]
+PERMS = [("page.annual", "page", "HR Self-Service · อัปเดตข้อมูลประจำปี", "ดูคำขอที่พนักงานส่ง (ผู้รับผลประโยชน์ · ล.ย.01 · กองทุน) (/connect/hr.html)", "page.fundforms"),
+         ("data.annual.write", "data", "จัดการ HR Self-Service", "รับเรื่อง/ส่งกลับคำขอ ตั้งค่าเปิด-ปิดรับ ตั้งเลขยืนยันตัวให้พนักงาน", "data.fundforms.write")]
 FORMS = ["benef_co", "ly01", "pvd_apply", "pvd_rate", "pvd_benef"]
 PVD_REQ = {"pvd_apply": "apply", "pvd_benef": "beneficiary", "pvd_rate": "rate"}
 POLICIES = ("PF1103", "PF4103", "PF6103", "PFM103", "PF2103")
@@ -90,6 +90,8 @@ def ensure(r):
         r.cur.execute(f"IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = '{ix}') {sql}")
     for key, cat, label, desc, grant in PERMS:
         if r.val("SELECT COUNT(*) FROM dbo.permissions WHERE [key] = ?", key):
+            # ชื่อเดิม "People Connect" → "HR Self-Service" (user 2026-12-02) — แก้ชื่อสิทธิ์ที่สร้างไปแล้วให้ตรง
+            r.cur.execute("UPDATE dbo.permissions SET label = ?, description = ? WHERE [key] = ? AND label LIKE N'%People Connect%'", label, desc, key)
             continue
         r.cur.execute("INSERT INTO dbo.permissions ([key], category, label, description, sort_order) VALUES (?, ?, ?, ?, ?)",
                       key, cat, label, desc, 28 if cat == "page" else 47)
@@ -303,6 +305,14 @@ def _my(r, e):
 
 # ---------------------------------------------------------------- public (employee)
 @fn
+def af_my_info(r):
+    """ข้อมูลหน้าเข้าระบบ (ปี · กำหนดส่ง · เปิดรับไหม) — ไม่มีข้อมูลส่วนตัว"""
+    ensure(r)
+    st = settings(r)
+    return {"cycle": st["cycle"], "deadline": st["deadline"], "today": _bkk_today(), "open": any(_open(st, f) for f in FORMS)}
+
+
+@fn
 def af_my_login(r, p_emp_code=None, p_last5=None):
     ensure(r)
     code, last5 = (_s(p_emp_code, 40) or "").upper(), (_s(p_last5, 10) or "").upper()
@@ -491,7 +501,7 @@ def af_my_submit(r, p_token=None, p_form=None, p_payload=None):
         if x.get("fund_sub_id"):
             fo = r.row("fund_form_submission", "id = ?", x["fund_sub_id"], lock=True)
             if fo and fo["status"] not in ("cancelled", "pending_approval", "approved", "sent"):
-                r.upd("fund_form_submission", fo, {"status": "cancelled", "hr_note": "พนักงานส่งฉบับใหม่ทาง People Connect"})
+                r.upd("fund_form_submission", fo, {"status": "cancelled", "hr_note": "พนักงานส่งฉบับใหม่ทาง HR Self-Service"})
     fund_id = None
     if fund_payload:
         fs = r.ins("fund_form_submission", {"form_type": "pvd", "emp_code": code, "emp_name": _name(e), "department": _dept(e),
