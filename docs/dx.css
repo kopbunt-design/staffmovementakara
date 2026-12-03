@@ -215,3 +215,4 @@
 .ef-body{margin-top:14px}
 @media (max-width:1100px){.ef-kpis{grid-template-columns:1fr}}
 @media (max-width:860px){.ef-kgr,.ef-cats{grid-template-columns:repeat(2,minmax(0,1fr))!important}.ef-kg .ef-kpi .ef-ic{display:none}}
+.ef-pend.ef-wait{background:#F6F7F9;border:1px dashed var(--line2);--c:var(--ink3);--c50:#ECEEF2}

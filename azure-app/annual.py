@@ -106,6 +106,13 @@ def ensure(r):
                     ("ix_af_folder_emp", "CREATE INDEX ix_af_folder_emp ON dbo.af_folder (emp_code, cat)")):
         r.cur.execute(f"IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = '{ix}') {sql}")
     r.cur.execute("IF COL_LENGTH('dbo.af_folder', 'doc_date') IS NULL ALTER TABLE dbo.af_folder ADD doc_date DATE NULL")
+    # PVD: เก็บเฉพาะฉบับที่กรรมการลงนามแล้ว (user 2026-12-03) — ลบ PDF ที่เก็บไว้ตอนรับเรื่อง (ก่อนกติกานี้)
+    old = r.rows(None, "SELECT id, path FROM dbo.af_folder WHERE kind = N'form' AND src LIKE N'fund:%' AND state <> N'approved'")
+    if old:
+        import storage
+        for x in old:
+            storage.remove(BUCKET, x["path"])
+            r.cur.execute("DELETE FROM dbo.af_folder WHERE id = ?", x["id"])
     for key, cat, label, desc, grant in PERMS:
         if r.val("SELECT COUNT(*) FROM dbo.permissions WHERE [key] = ?", key):
             # ชื่อเดิม "People Connect" → "HR Self-Service" (user 2026-12-02) — แก้ชื่อสิทธิ์ที่สร้างไปแล้วให้ตรง
@@ -829,7 +836,8 @@ FOLDER_CATS = ("pvd", "benef", "tax", "aia", "memo", "warn", "paf", "other")    
 # หมวดลับ: หนังสือเตือน = วินัย (สิทธิ์เดียวกับสารบรรณหมวดวินัย) · PAF มีเงินเดือน → ต้องเห็นเงินเดือน
 FOLDER_PERM = {"warn": "doc.cat.discipline", "paf": "field.salary.read"}
 AF_CAT = {"benef_co": "benef", "ly01": "tax"}
-FUND_FILED = ("accepted", "received", "approved", "sent")      # สถานะคำขอ PVD ที่ถือว่า HR รับเรื่องแล้ว
+FUND_FILED = ("approved", "sent")      # PVD เข้าแฟ้มเฉพาะฉบับสมบูรณ์ที่กรรมการลงนามแล้ว (user 2026-12-03)
+FUND_WAIT = ("accepted", "received", "pending_approval")   # รับเรื่องแล้วแต่ยังไม่สมบูรณ์ → แสดงว่ารอกรรมการ ไม่ทำ PDF
 FOLDER_TYPES = {"application/pdf": "pdf", "image/jpeg": "jpg", "image/png": "png"}
 
 
@@ -863,13 +871,27 @@ def _sources(r, code=None):
                     "title": ("ผู้รับผลประโยชน์สวัสดิการบริษัท (AKR-OHR-FM-028)" if x["form"] == "benef_co" else f"ล.ย.01 ปีภาษี {x['cycle']}"),
                     "at": str(x["submitted_at"]), "cycle": x["cycle"]})
     for x in r.rows(None, f"""SELECT id, emp_code, status, submitted_at, payload FROM dbo.fund_form_submission
-                              WHERE form_type = N'pvd' AND status IN (N'accepted', N'received', N'approved', N'sent') {w}""", *a):
+                              WHERE form_type = N'pvd' AND status IN (N'approved', N'sent') {w}""", *a):
         reqs = (_j(x.get("payload")) or {}).get("requests") or []
         names = {"apply": "สมัครสมาชิก", "rate": "เปลี่ยนอัตราสะสม", "beneficiary": "ผู้รับผลประโยชน์", "policy": "นโยบายการลงทุน"}
-        out.append({"src": f"fund:{x['id']}", "state": "approved" if x["status"] in ("approved", "sent") else "accepted",
+        out.append({"src": f"fund:{x['id']}", "state": "approved",
                     "emp_code": x["emp_code"].strip().upper(), "cat": "pvd",
                     "title": "กองทุนสำรองเลี้ยงชีพ (FM-020) · " + (" + ".join(names.get(q, q) for q in reqs) or "คำขอ"),
                     "at": str(x["submitted_at"]), "cycle": None})
+    return out
+
+
+def _waiting(r, code):
+    """คำขอ PVD ที่รับเรื่องแล้วแต่กรรมการยังไม่ลงนาม — แสดงเป็นแถบ ไม่มีไฟล์"""
+    st = {"accepted": "รับเรื่องแล้ว · รอส่งกรรมการ", "received": "รับเอกสาร (กระดาษ) แล้ว · รอกรรมการลงนาม", "pending_approval": "รอกรรมการลงนาม"}
+    out = []
+    for x in r.rows(None, """SELECT id, status, submitted_at, payload FROM dbo.fund_form_submission
+                             WHERE form_type = N'pvd' AND status IN (N'accepted', N'received', N'pending_approval') AND emp_code = ?
+                             ORDER BY submitted_at DESC""", code):
+        reqs = (_j(x.get("payload")) or {}).get("requests") or []
+        names = {"apply": "สมัครสมาชิก", "rate": "เปลี่ยนอัตราสะสม", "beneficiary": "ผู้รับผลประโยชน์", "policy": "นโยบายการลงทุน"}
+        out.append({"cat": "pvd", "id": x["id"], "title": " + ".join(names.get(q, q) for q in reqs) or "คำขอกองทุน",
+                    "status": st.get(x["status"], x["status"]), "at": str(x["submitted_at"])})
     return out
 
 
@@ -944,7 +966,7 @@ def af_folder_get(r, p_emp_code):
     _log(r, code, "folder_view", "เปิดแฟ้มพนักงาน", _me(r))
     return {"emp": {"code": code, "name": _name(e) if e else code, "dept": _dept(e) if e else "", "position": e.get("position") if e else "",
                     "join": str(e["join_date"])[:10] if e.get("join_date") else None},
-            "items": items, "missing": _missing(r, code), "cycle": settings(r)["cycle"], "cats": sorted(ok, key=FOLDER_CATS.index),
+            "items": items, "missing": _missing(r, code), "waiting": _waiting(r, code), "cycle": settings(r)["cycle"], "cats": sorted(ok, key=FOLDER_CATS.index),
             "can_write": r.has_perm("data.annual.write") or r.has_perm("data.fundforms.write")}
 
 

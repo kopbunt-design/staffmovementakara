@@ -114,7 +114,7 @@ async function openEmp(code) {
   $(".ef-wrap")?.classList.add("has-emp");
   $("#efMain").innerHTML = `<div class="sp-loading">กำลังเปิดแฟ้ม…</div>`;
   try { S.d = await rpc("af_folder_get", { p_emp_code: code }); } catch (e) { $("#efMain").innerHTML = `<div class="card card-b">${esc(e.message)}</div>`; return; }
-  const n = k => S.d.items.filter(x => x.cat === k).length + S.d.missing.filter(x => x.cat === k).length;
+  const n = k => S.d.items.filter(x => x.cat === k).length + S.d.missing.filter(x => x.cat === k).length + (S.d.waiting || []).filter(x => x.cat === k).length;
   const vc = visible(S.d.cats);
   if (!vc.some(c => c.k === S.cat) || !n(S.cat)) S.cat = (vc.find(c => n(c.k)) || vc[0]).k;
   drawEmp();
@@ -145,6 +145,8 @@ function drawEmp() {
       ${miss.map(m => `<div class="ef-pend"><span class="ef-ic sm">${svg(I.spark)}</span><div class="t"><b>${esc(m.title)}</b>
           <span>รับเรื่องแล้ว${m.state === "approved" ? " · กรรมการอนุมัติแล้ว" : ""} — ยังไม่มี PDF ฉบับล่าสุดในแฟ้ม</span></div>
           ${w ? `<button class="btn btn-sm btn-p" data-file="${esc(m.src)}">เก็บ PDF</button>` : ""}</div>`).join("")}
+      ${(d.waiting || []).filter(x => x.cat === S.cat).map(x => `<div class="ef-pend ef-wait"><span class="ef-ic sm">${svg('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>')}</span><div class="t"><b>คำขอ #${x.id} · ${esc(x.title)}</b>
+          <span>${esc(x.status)} — PDF ฉบับสมบูรณ์จะเข้าแฟ้มเองเมื่อกรรมการลงนาม</span></div></div>`).join("")}
       ${forms.length ? group("แบบฟอร์มที่รับเรื่องแล้ว", forms) : ""}
       ${emp.length ? group(`หลักฐานที่พนักงานแนบ (${emp.length})`, emp) : ""}
       ${hr.length ? group(ANNUAL.has(S.cat) ? "HR แนบเพิ่ม" : `เอกสาร ${hr.length} ฉบับ · เรียงตามวันที่เอกสาร`, hr) : ""}

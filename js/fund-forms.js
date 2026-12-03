@@ -4,8 +4,8 @@ import { PVD_REQUESTS, PVD_POLICIES, FORM_NAME, printSubmission } from "./fund-p
 import { renderMail, downloadEml, mailList } from "./hr-letters.js";
 import { tplEditorHTML, wireTplEditor } from "./mail-templates.js";
 import { fileInBackground } from "./annual-folder.js";
-// PDF คำขอ PVD เข้าแฟ้มพนักงาน (สารบรรณ › แฟ้มพนักงาน) เมื่อรับเรื่อง/อนุมัติแล้ว — สถานะใหม่ = เก็บฉบับใหม่แทน (user 2026-12-03)
-const fileFund = r => { if (r.form_type === "pvd" && ["accepted", "received", "approved", "sent"].includes(r.status)) fileInBackground(`fund:${r.id}`, toast); };
+// PDF คำขอ PVD เข้าแฟ้มพนักงาน (สารบรรณ › แฟ้มพนักงาน) เฉพาะฉบับสมบูรณ์ที่กรรมการลงนามแล้ว (user 2026-12-03)
+const fileFund = r => { if (r.form_type === "pvd" && ["approved", "sent"].includes(r.status)) fileInBackground(`fund:${r.id}`, toast); };
 
 // ============================================================================
 // หน้า HR: แบบฟอร์มกองทุน
