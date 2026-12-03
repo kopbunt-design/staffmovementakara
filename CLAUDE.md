@@ -342,6 +342,7 @@ code + **last 5 ID digits** (from `af_ids` set by HR → `tax_people.tax_id` →
 `fund_form_invite.id_last5`; HR page "เข้าระบบไม่ได้" lists who has none — new joiners not yet in ภ.ง.ด.1, foreigners) → 2-hour
 session token (`af_sessions`, sessionStorage). Public RPCs are `af_my_*` (`LINK_RPC` in `azure-app/web/js/supabase-config.js`);
 business refusals come back as `{blocked}` / `{expired}`, never errors, so guard doesn't count them as failures. Must NOT import `js/app.js`.
+- Login help (user 2026-12-03): HR page "เข้าระบบไม่ได้" lists people without a number, HR-set numbers and **locked** codes (8 wrong tries / 30 min); search finds everyone, so a wrong number from the register can be overridden. `af_unlock` clears the tries; `af_id_set` (set or clear) clears them too. The probation block for PVD apply shows **no date** (user: may differ from what recruitment told the employee).
 - Five forms (order = user's mockup + PVD apply): `benef_co` company welfare beneficiaries (AKR-OHR-FM-028, 1–3 people = 100%) ·
   `ly01` tax deductions + evidence files · `pvd_apply` / `pvd_rate` / `pvd_benef`. Signature on screen required for all.
   Resubmitting = new row, the previous one `cancelled` (latest wins). Deadline `settings.deadline` (default **2026-12-20**, user)

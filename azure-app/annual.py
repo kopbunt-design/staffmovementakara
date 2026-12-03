@@ -228,7 +228,7 @@ def pvd_gate(form, pvd, join, today):
         if join:
             pe = (datetime.fromisoformat(str(join)[:10]) + timedelta(days=118)).date().isoformat()
             if today < pe:
-                return f"สมัครได้ตั้งแต่พ้นทดลองงาน ({pe})"
+                return "ยังไม่พ้นทดลองงาน — สมัครได้เมื่อพ้นทดลองงานแล้ว"
         return None
     if form in ("pvd_benef", "pvd_rate") and st not in ("active", "pending"):
         return "ท่านยังไม่ได้เป็นสมาชิกกองทุนสำรองเลี้ยงชีพ"
@@ -639,11 +639,13 @@ def af_boot(r):
     st = settings(r)
     emps = r.rows(None, """SELECT emp_code, firstname_th, lastname_th, division, department, position, join_date, nationality
                            FROM dbo.employees WHERE status = N'Active' ORDER BY emp_code""")
+    locked = {x["emp_code"] for x in r.rows(None, """SELECT emp_code FROM dbo.af_attempt WHERE at > DATEADD(minute, -30, SYSDATETIMEOFFSET())
+                                                    GROUP BY emp_code HAVING COUNT(*) >= 8""")}
     people = []
     for x in emps:
         code = x["emp_code"].strip().upper()
         people.append({"code": code, "name": _name(x), "dept": _dept(x), "join": str(x["join_date"])[:10] if x.get("join_date") else None,
-                       "nat": x.get("nationality"), "login": _ids(r, code)[1]})
+                       "nat": x.get("nationality"), "login": _ids(r, code)[1], "locked": code in locked})
     return {"settings": st, "people": people, "can_write": r.has_perm("data.annual.write"), "today": _bkk_today()}
 
 
@@ -753,6 +755,7 @@ def af_id_set(r, p_emp_code, p_last5=None):
     _need(r, "page.annual", "data.annual.write")
     code, v = (_s(p_emp_code, 40) or "").upper(), (_s(p_last5, 10) or "").upper()
     who = _me(r)
+    r.cur.execute("DELETE FROM dbo.af_attempt WHERE emp_code = ?", code)      # ตั้ง/ล้างเลขใหม่ = ปลดล็อกไปด้วย
     if not v:
         r.cur.execute("DELETE FROM dbo.af_ids WHERE emp_code = ?", code)
         _log(r, code, "id_clear", "ลบเลขยืนยันตัวที่ HR ตั้ง", who)
@@ -766,6 +769,16 @@ def af_id_set(r, p_emp_code, p_last5=None):
                      WHEN NOT MATCHED THEN INSERT (emp_code, last5, by_name, at) VALUES (?, ?, ?, ?);""",
                   code, v, who, _now(), code, v, who, _now())
     _log(r, code, "id_set", "HR ตั้งเลขยืนยันตัว", who)
+    return {"ok": True}
+
+
+@fn
+def af_unlock(r, p_emp_code):
+    """ปลดล็อกคนที่ใส่รหัสผิดเกิน 8 ครั้ง (ปกติปลดเองหลัง 30 นาที) — user 2026-12-03 (HR รีเซ็ตได้อย่างไร)"""
+    _need(r, "page.annual", "data.annual.write")
+    code = (_s(p_emp_code, 40) or "").upper()
+    r.cur.execute("DELETE FROM dbo.af_attempt WHERE emp_code = ?", code)
+    _log(r, code, "unlock", "HR ปลดล็อกการเข้าระบบ", _me(r))
     return {"ok": True}
 
 

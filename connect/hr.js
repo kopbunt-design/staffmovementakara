@@ -56,7 +56,7 @@ async function load() {
   S.B = B; S.L = L;
   S.E = new Map(B.people.map(p => [p.code, p]));
   $("#navNew").textContent = L.filter(x => x.status === "submitted").length || "";
-  $("#navLogin").textContent = B.people.filter(p => !p.login).length || "";
+  $("#navLogin").textContent = B.people.filter(p => !p.login || p.locked).length || "";
 }
 function route() {
   const r = location.hash.replace(/^#\/?/, "").split("/")[0] || "overview";
@@ -211,21 +211,32 @@ function people() {
 }
 
 // ---------------------------------------------------------------- เข้าระบบไม่ได้
+// เข้าระบบไม่ได้ (user 2026-12-03 "HR รีเซ็ตได้อย่างไร"): ไม่มีเลข · ใช้เลขที่ HR ตั้ง · ถูกล็อก (ผิด 8 ครั้ง) แสดงเสมอ —
+// ค้นหาได้ทุกคน เผื่อเลขในทะเบียนผิด ตั้ง 5 ตัวท้ายใหม่ทับได้ · ตั้ง/ล้าง/ปลดล็อก = ลบประวัติใส่ผิดของคนนั้น
 function loginPage() {
   const q = S.lq.trim().toLowerCase();
-  const no = S.B.people.filter(p => !p.login), hrSet = S.B.people.filter(p => p.login === "hr");
-  const show = [...no, ...hrSet].filter(p => !q || `${p.code} ${p.name}`.toLowerCase().includes(q));
-  render(`${head("พนักงาน", "เข้าระบบไม่ได้", `ระบบหาเลขบัตรจาก ทะเบียนภาษี (ภ.ง.ด.1) → ทะเบียน PVD → สัญญาจ้าง → คำเชิญกองทุน · ${no.length} คนยังไม่มีเลข (ส่วนใหญ่ = พนักงานใหม่ที่ยังไม่ขึ้น ภ.ง.ด.1 / ชาวต่างชาติ)`)}
-    <div class="card"><div class="card-h"><div class="card-s">ตั้ง “5 ตัวท้าย” ให้คนที่เข้าไม่ได้ — ชาวต่างชาติใช้ 5 ตัวท้ายของเลขหนังสือเดินทาง (ตัวอักษรได้) แล้วแจ้งพนักงานเอง · ล้างช่อง = กลับไปใช้เลขจากทะเบียน</div>
-      <div class="search"><input class="inp" id="lq" placeholder="ค้นหา" value="${esc(S.lq)}"></div></div>
-    <div class="tbl-wrap"><table class="tbl"><thead><tr><th>พนักงาน</th><th>สัญชาติ</th><th>เริ่มงาน</th><th>5 ตัวท้าย</th></tr></thead><tbody>
-    ${show.map(p => `<tr><td><b>${esc(p.name)}</b><div class="pcx-mini">${esc(p.code)} · ${esc(p.dept)}</div></td><td>${esc(p.nat || "")}</td><td class="small">${p.join ? A.thDate(p.join) : ""}</td>
+  const no = S.B.people.filter(p => !p.login), lock = S.B.people.filter(p => p.locked);
+  const base = S.B.people.filter(p => p.locked || !p.login || p.login === "hr");
+  const show = (q ? S.B.people.filter(p => `${p.code} ${p.name}`.toLowerCase().includes(q)) : base)
+    .sort((x, y) => (y.locked - x.locked) || (!!x.login - !!y.login));
+  render(`${head("พนักงาน", "เข้าระบบไม่ได้", `${no.length} คนยังไม่มีเลข (ส่วนใหญ่ = พนักงานใหม่ที่ยังไม่ขึ้น ภ.ง.ด.1 / ชาวต่างชาติ)${lock.length ? ` · <b style="color:var(--red,#B3261E)">${lock.length} คนถูกล็อก</b>` : ""}`)}
+    <div class="card"><div class="card-h"><div class="card-s">พนักงานแจ้งว่าเข้าไม่ได้: ค้นหาชื่อ/รหัส → ถ้าถูกล็อก (ใส่ผิดเกิน 8 ครั้ง) กด “ปลดล็อก” · ถ้าเลขในระบบผิด/ไม่มี ใส่ 5 ตัวท้ายที่ถูกแล้วกดบันทึก
+      (ชาวต่างชาติใช้ 5 ตัวท้ายของเลขหนังสือเดินทาง ตัวอักษรได้) · ล้างช่องแล้วบันทึก = กลับไปใช้เลขจากทะเบียน</div>
+      <div class="search"><input class="inp" id="lq" placeholder="ค้นหาชื่อ / รหัส (ทุกคน)" value="${esc(S.lq)}"></div></div>
+    <div class="tbl-wrap"><table class="tbl"><thead><tr><th>พนักงาน</th><th>สัญชาติ</th><th>เริ่มงาน</th><th>ใช้เลขจาก</th><th>5 ตัวท้าย</th></tr></thead><tbody>
+    ${show.slice(0, 200).map(p => `<tr><td><b>${esc(p.name)}</b><div class="pcx-mini">${esc(p.code)} · ${esc(p.dept)}</div></td><td>${esc(p.nat || "")}</td><td class="small">${p.join ? A.thDate(p.join) : ""}</td>
+      <td>${p.login ? `<span class="chip ${p.login === "hr" ? "chip-gold" : "chip-gray"}">${esc(LOGIN_TH[p.login] || p.login)}</span>` : `<span class="chip chip-red">ไม่มีเลข</span>`}
+        ${p.locked ? `<div style="margin-top:4px"><span class="chip chip-red">🔒 ถูกล็อก</span>${W() ? ` <button class="btn btn-sm" data-unlock="${esc(p.code)}">ปลดล็อก</button>` : ""}</div>` : ""}</td>
       <td>${W() ? `<div style="display:flex;gap:6px"><input class="inp" style="width:110px;letter-spacing:.15em" maxlength="5" data-code="${esc(p.code)}" placeholder="${p.login === "hr" ? "ตั้งแล้ว" : "เช่น 12345"}"><button class="btn btn-sm" data-save="${esc(p.code)}">บันทึก</button></div>` : p.login === "hr" ? "ตั้งแล้ว" : "—"}</td></tr>`).join("")
-      || `<tr><td colspan="4" class="empty">ทุกคนเข้าระบบได้แล้ว 🎉</td></tr>`}</tbody></table></div></div>`);
+      || `<tr><td colspan="5" class="empty">${q ? "ไม่พบ" : "ทุกคนเข้าระบบได้แล้ว 🎉"}</td></tr>`}</tbody></table></div></div>`);
   $("#lq").oninput = e => { S.lq = e.target.value; clearTimeout(S.t); S.t = setTimeout(() => { loginPage(); const i = $("#lq"); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }, 250); };
   document.querySelectorAll("[data-save]").forEach(b => b.onclick = async () => {
     const code = b.dataset.save, v = document.querySelector(`input[data-code="${code}"]`).value.trim();
     try { await rpc("af_id_set", { p_emp_code: code, p_last5: v || null }); toast(v ? `ตั้งแล้ว — แจ้ง ${code} ให้ใช้ ${v.toUpperCase()}` : "ล้างแล้ว", "success"); await load(); loginPage(); }
+    catch (e) { toast(e.message, "error"); }
+  });
+  document.querySelectorAll("[data-unlock]").forEach(b => b.onclick = async () => {
+    try { await rpc("af_unlock", { p_emp_code: b.dataset.unlock }); toast(`ปลดล็อก ${b.dataset.unlock} แล้ว — ให้พนักงานลองเข้าใหม่`, "success"); await load(); loginPage(); }
     catch (e) { toast(e.message, "error"); }
   });
 }
