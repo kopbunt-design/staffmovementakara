@@ -3,6 +3,9 @@ import { allEmployees, can, esc as escText, toast, currentUser, notify, userRole
 import { PVD_REQUESTS, PVD_POLICIES, FORM_NAME, printSubmission } from "./fund-print.js";
 import { renderMail, downloadEml, mailList } from "./hr-letters.js";
 import { tplEditorHTML, wireTplEditor } from "./mail-templates.js";
+import { fileInBackground } from "./annual-folder.js";
+// PDF คำขอ PVD เข้าแฟ้มพนักงาน (สารบรรณ › แฟ้มพนักงาน) เมื่อรับเรื่อง/อนุมัติแล้ว — สถานะใหม่ = เก็บฉบับใหม่แทน (user 2026-12-03)
+const fileFund = r => { if (r.form_type === "pvd" && ["accepted", "received", "approved", "sent"].includes(r.status)) fileInBackground(`fund:${r.id}`, toast); };
 
 // ============================================================================
 // หน้า HR: แบบฟอร์มกองทุน
@@ -65,6 +68,7 @@ async function setStatus(r, status, note) {
   const { error } = await supabase.from("fund_form_submission").update(upd).eq("id", r.id);
   if (error) { toast("บันทึกไม่สำเร็จ: " + error.message, "error"); return false; }
   Object.assign(r, upd, { updated_at: new Date().toISOString() });
+  fileFund(r);
   // ส่งกลับให้แก้ แต่ลิงก์หมด/ใกล้หมดอายุ → ต่อให้อีก 14 วัน ไม่งั้นพนักงานเข้าไปแก้ไม่ได้
   if (status === "rejected") {
     const inv = invites.find(i => i.emp_code === r.emp_code && !i.cancelled);
@@ -847,7 +851,7 @@ function openDetail(id) {
                   updated_by: currentUser?.id || null };
     const { error } = await supabase.from("fund_form_submission").update(upd).eq("id", r.id);
     if (error) { toast("บันทึกไม่สำเร็จ: " + error.message, "error"); return; }
-    Object.assign(r, upd, { updated_at: new Date().toISOString() }); close(); draw(); toast("บันทึกแล้ว", "success");
+    Object.assign(r, upd, { updated_at: new Date().toISOString() }); close(); draw(); toast("บันทึกแล้ว", "success"); fileFund(r);
   });
   el.querySelectorAll("[data-next]").forEach(b => b.addEventListener("click", async () => {
     const to = b.dataset.to;
@@ -866,7 +870,7 @@ function openDetail(id) {
     e.target.disabled = true;
     const { data, error } = await supabase.rpc("fund_approve", { p_id: r.id });
     if (error) { e.target.disabled = false; toast("อนุมัติไม่สำเร็จ: " + error.message, "error"); return; }
-    Object.assign(r, data); close();
+    Object.assign(r, data); close(); fileFund(r);
     notify("กรรมการลงนามแบบฟอร์มกองทุนแล้ว", `#${r.id} ${r.emp_name || ""}`, { silent: true, link: `fundforms?fund=${r.id}` });
     toast(`ลงนามอนุมัติแล้ว · ${await sendFundMail(r, "fund_approved")}`, "success"); draw();
   });

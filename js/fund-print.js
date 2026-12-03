@@ -235,6 +235,10 @@ p{margin:0}.ind{padding-left:10mm}.ind2{padding-left:14mm}.mt{margin-top:6px}.r{
 @media print{body{background:#fff}.page{margin:0}}
 `;
 
+// เอกสารเต็มหน้า (ใช้ทำ PDF เก็บเข้าแฟ้มพนักงาน — js/annual-folder.js)
+export const submissionHTML = (sub, opts = {}) => `<!DOCTYPE html><html lang="th"><head><meta charset="UTF-8"><title>${esc(FORM_NAME[sub.form_type])} — ${esc(sub.emp_code)}</title>
+  <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;600;700&display=swap" rel="stylesheet"><style>${PRINT_CSS}</style></head><body>${formPagesHTML(sub, opts)}</body></html>`;
+
 // เปิดหน้าต่างใหม่แล้วสั่งพิมพ์ (ผู้ใช้เลือก "บันทึกเป็น PDF" ได้)
 // ⚠️ ต้องเรียกจาก event คลิกโดยตรง ไม่งั้นเบราว์เซอร์มือถือบล็อก popup
 export function printSubmission(sub, opts = {}) {

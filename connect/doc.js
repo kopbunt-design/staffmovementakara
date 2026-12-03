@@ -160,6 +160,10 @@ body{font-family:'Sarabun',sans-serif;color:#000;background:#e9e9e9}
 .ly-n{margin-top:5mm;font-size:9px;color:#555;border-top:1px solid #ccc;padding-top:1.5mm}
 @media print{body{background:#fff}.page{margin:0}}`;
 
+// เอกสารเต็มหน้า (ใช้ทำ PDF เก็บเข้าแฟ้มพนักงาน — js/annual-folder.js)
+export const docHTML = (title, html) => `<!DOCTYPE html><html lang="th"><head><meta charset="UTF-8"><title>${esc(title)}</title>
+  <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;600;700&display=swap" rel="stylesheet"><style>${CSS}</style></head><body>${html}</body></html>`;
+
 // เปิดหน้าต่างพิมพ์ (บันทึกเป็น PDF ได้) — ต้องเรียกจากการคลิกโดยตรง ไม่งั้นมือถือบล็อก pop-up
 export function printDocs(title, html) {
   const w = window.open("", "_blank");

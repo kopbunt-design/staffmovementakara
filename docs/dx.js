@@ -138,7 +138,8 @@ function personOf(text) {
   const code = t.split(/\s*·\s*|\s+/)[0], e = S.emps.find(x => x.emp_code === code);
   return e ? { emp_code: e.emp_code, person_name: empName(e) } : { person_name: t };
 }
-const PAGES = { my: renderMy, index: renderIndex, approvals: renderApprovals, delivery: renderDelivery, archive: renderArchive, reports: renderReports, settings: renderSettings };
+const renderFoldersPage = () => import("./folders.js?v=1").then(m => m.renderFolders(toast)).catch(e => fail(e, "เปิดแฟ้มพนักงานไม่ได้"));
+const PAGES = { folders: renderFoldersPage, my: renderMy, index: renderIndex, approvals: renderApprovals, delivery: renderDelivery, archive: renderArchive, reports: renderReports, settings: renderSettings };
 function route() {
   document.querySelectorAll(".dw,.mo").forEach(x => x.remove());
   let page = location.hash.replace(/^#\/?/, "").split("/")[0] || "my";

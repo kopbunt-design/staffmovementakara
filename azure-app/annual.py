@@ -54,6 +54,12 @@ _DDL = {
     "af_ids": """emp_code NVARCHAR(40) NOT NULL PRIMARY KEY, last5 NVARCHAR(10) NOT NULL, by_name NVARCHAR(200) NULL,
         at DATETIMEOFFSET NULL""",
     "af_settings": "k NVARCHAR(80) NOT NULL PRIMARY KEY, v NVARCHAR(MAX) NULL",
+    # แฟ้มพนักงาน (user 2026-12-03): PDF ฟอร์มที่ HR รับเรื่องแล้ว (kind form, src af:<id> / fund:<id>, state = สถานะตอนเก็บ)
+    # + ไฟล์ที่ HR แนบเอง (kind hr) · cat pvd / benef / tax / aia · ไฟล์อยู่ bucket annual-files ใต้ folder/<emp>/
+    "af_folder": """id BIGINT IDENTITY(1,1) NOT NULL PRIMARY KEY, emp_code NVARCHAR(40) NOT NULL, cat NVARCHAR(10) NOT NULL,
+        kind NVARCHAR(10) NOT NULL, src NVARCHAR(40) NULL, state NVARCHAR(40) NULL, title NVARCHAR(300) NULL, note NVARCHAR(500) NULL,
+        cycle INT NULL, name NVARCHAR(300) NULL, path NVARCHAR(400) NOT NULL, ctype NVARCHAR(100) NULL, size INT NULL,
+        by_name NVARCHAR(200) NULL, at DATETIMEOFFSET NOT NULL""",
     "af_log": """id BIGINT IDENTITY(1,1) NOT NULL PRIMARY KEY, at DATETIMEOFFSET NOT NULL, by_name NVARCHAR(200) NULL,
         emp_code NVARCHAR(40) NULL, action NVARCHAR(40) NOT NULL, detail NVARCHAR(2000) NULL""",
 }
@@ -96,7 +102,8 @@ def ensure(r):
             if "already" not in str(e).lower():
                 raise
     for ix, sql in (("ix_af_sub_emp", "CREATE INDEX ix_af_sub_emp ON dbo.af_submissions (emp_code, cycle, form)"),
-                    ("ix_af_files_emp", "CREATE INDEX ix_af_files_emp ON dbo.af_files (emp_code, cycle)")):
+                    ("ix_af_files_emp", "CREATE INDEX ix_af_files_emp ON dbo.af_files (emp_code, cycle)"),
+                    ("ix_af_folder_emp", "CREATE INDEX ix_af_folder_emp ON dbo.af_folder (emp_code, cat)")):
         r.cur.execute(f"IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = '{ix}') {sql}")
     for key, cat, label, desc, grant in PERMS:
         if r.val("SELECT COUNT(*) FROM dbo.permissions WHERE [key] = ?", key):
@@ -201,6 +208,10 @@ def _ids(r, code):
 
 def _emp(r, code):
     return r.row("employees", "UPPER(LTRIM(RTRIM(emp_code))) = ? AND status = N'Active'", code)
+
+
+def _emp_any(r, code):
+    return r.row("employees", "UPPER(LTRIM(RTRIM(emp_code))) = ?", code)
 
 
 def _pvd(r, code):
@@ -809,3 +820,232 @@ def af_unlock(r, p_emp_code):
 def af_log_list(r, p_limit=300):
     _need(r, "page.annual")
     return r.rows(None, f"SELECT TOP {min(int(p_limit or 300), 1000)} at, by_name, emp_code, action, detail FROM dbo.af_log ORDER BY id DESC")
+
+
+# ---------------------------------------------------------------- แฟ้มพนักงาน (หน้า /docs #/folders · user 2026-12-03)
+# ฟอร์มที่ HR รับเรื่องแล้ว → PDF (สร้างในเบราว์เซอร์ของ HR ด้วย js/annual-folder.js แล้วส่งมาเก็บ) แยก 4 หมวดต่อพนักงาน
+FOLDER_CATS = ("pvd", "benef", "tax", "aia")
+AF_CAT = {"benef_co": "benef", "ly01": "tax"}
+FUND_FILED = ("accepted", "received", "approved", "sent")      # สถานะคำขอ PVD ที่ถือว่า HR รับเรื่องแล้ว
+FOLDER_TYPES = {"application/pdf": "pdf", "image/jpeg": "jpg", "image/png": "png"}
+
+
+def _fview(r):
+    if not (r.has_perm("page.annual") or r.has_perm("page.fundforms") or r.has_perm("data.fundforms.approve")):
+        raise E("ไม่มีสิทธิ์ดูแฟ้มพนักงาน")
+
+
+def _fwrite(r):
+    if not (r.has_perm("data.annual.write") or r.has_perm("data.fundforms.write")):
+        raise E("ไม่มีสิทธิ์แนบไฟล์ในแฟ้มพนักงาน")
+
+
+def _sources(r, code=None):
+    """ฟอร์มที่รับเรื่องแล้ว (ควรมี PDF ในแฟ้ม): [{src, state, emp_code, cat, title, at, cycle}]"""
+    w, a = ("AND emp_code = ?", [code]) if code else ("", [])
+    out = []
+    for x in r.rows(None, f"""SELECT id, form, emp_code, cycle, status, submitted_at, payload FROM dbo.af_submissions
+                              WHERE status = N'accepted' AND form IN (N'benef_co', N'ly01') {w}""", *a):
+        st = "accepted" + ("+sign" if x["form"] == "benef_co" and (_j(x.get("payload")) or {}).get("hr_sign") else "")
+        out.append({"src": f"af:{x['id']}", "state": st, "emp_code": x["emp_code"].strip().upper(), "cat": AF_CAT[x["form"]],
+                    "title": ("ผู้รับผลประโยชน์สวัสดิการบริษัท (AKR-OHR-FM-028)" if x["form"] == "benef_co" else f"ล.ย.01 ปีภาษี {x['cycle']}"),
+                    "at": str(x["submitted_at"]), "cycle": x["cycle"]})
+    for x in r.rows(None, f"""SELECT id, emp_code, status, submitted_at, payload FROM dbo.fund_form_submission
+                              WHERE form_type = N'pvd' AND status IN (N'accepted', N'received', N'approved', N'sent') {w}""", *a):
+        reqs = (_j(x.get("payload")) or {}).get("requests") or []
+        names = {"apply": "สมัครสมาชิก", "rate": "เปลี่ยนอัตราสะสม", "beneficiary": "ผู้รับผลประโยชน์", "policy": "นโยบายการลงทุน"}
+        out.append({"src": f"fund:{x['id']}", "state": "approved" if x["status"] in ("approved", "sent") else "accepted",
+                    "emp_code": x["emp_code"].strip().upper(), "cat": "pvd",
+                    "title": "กองทุนสำรองเลี้ยงชีพ (FM-020) · " + (" + ".join(names.get(q, q) for q in reqs) or "คำขอ"),
+                    "at": str(x["submitted_at"]), "cycle": None})
+    return out
+
+
+def _missing(r, code=None):
+    """ฟอร์มที่รับเรื่องแล้วแต่ยังไม่มี PDF ในแฟ้ม หรือ PDF ที่เก็บไว้เป็นสถานะเก่า (เช่น เก็บตอนรับเรื่อง แล้วกรรมการอนุมัติภายหลัง)"""
+    w, a = ("AND emp_code = ?", [code]) if code else ("", [])
+    have = {(x["src"], x["state"]) for x in r.rows(None, f"SELECT src, state FROM dbo.af_folder WHERE kind = N'form' {w}", *a)}
+    return [x for x in _sources(r, code) if (x["src"], x["state"]) not in have]
+
+
+@fn
+def af_folders(r):
+    """รายชื่อแฟ้ม: พนักงานที่ยังทำงาน + คนที่มีไฟล์ในแฟ้ม · จำนวนไฟล์ต่อหมวด + จำนวน PDF ที่ยังไม่ได้เก็บ"""
+    _fview(r)
+    ensure(r)
+    cnt = {}
+    for x in r.rows(None, "SELECT emp_code, cat, COUNT(*) n, MAX(at) last FROM dbo.af_folder GROUP BY emp_code, cat"):
+        c = cnt.setdefault(x["emp_code"].strip().upper(), {"n": {}, "last": None})
+        c["n"][x["cat"]] = x["n"]
+        c["last"] = max(filter(None, [c["last"], str(x["last"])]))
+    for x in r.rows(None, """SELECT f.emp_code, COUNT(*) n FROM dbo.af_files f JOIN dbo.af_submissions s ON s.id = f.sub_id
+                             WHERE s.status = N'accepted' AND s.form = N'ly01' GROUP BY f.emp_code"""):
+        c = cnt.setdefault(x["emp_code"].strip().upper(), {"n": {}, "last": None})
+        c["n"]["tax"] = c["n"].get("tax", 0) + x["n"]
+    miss = {}
+    for x in _missing(r):
+        miss[x["emp_code"]] = miss.get(x["emp_code"], 0) + 1
+    emps = r.rows(None, """SELECT emp_code, firstname_th, lastname_th, department, position, status FROM dbo.employees
+                           WHERE status = N'Active' OR emp_code IN (SELECT DISTINCT emp_code FROM dbo.af_folder) ORDER BY emp_code""")
+    out = []
+    for e in emps:
+        code = e["emp_code"].strip().upper()
+        c = cnt.get(code) or {"n": {}, "last": None}
+        out.append({"code": code, "name": _name(e), "dept": e.get("department") or "", "position": e.get("position") or "",
+                    "active": e.get("status") == "Active", "n": c["n"], "last": c["last"], "missing": miss.get(code, 0)})
+    return {"people": out, "can_write": r.has_perm("data.annual.write") or r.has_perm("data.fundforms.write"),
+            "missing_total": sum(miss.values())}
+
+
+@fn
+def af_folder_missing(r):
+    """src ทุกรายการที่รับเรื่องแล้วแต่ยังไม่มี PDF ฉบับล่าสุดในแฟ้ม (ปุ่ม "เก็บ PDF ที่ค้าง")"""
+    _fview(r)
+    ensure(r)
+    return [x["src"] for x in _missing(r)]
+
+
+@fn
+def af_folder_get(r, p_emp_code):
+    _fview(r)
+    ensure(r)
+    import storage
+    code = _s(p_emp_code, 40).upper()
+    e = _emp_any(r, code) or {}
+    items = []
+    for x in r.rows(None, "SELECT * FROM dbo.af_folder WHERE emp_code = ? ORDER BY at DESC, id DESC", code):
+        items.append({"id": x["id"], "cat": x["cat"], "kind": x["kind"], "src": x.get("src"), "state": x.get("state"),
+                      "title": x.get("title") or x.get("name"), "note": x.get("note"), "cycle": x.get("cycle"), "name": x.get("name"),
+                      "ctype": x.get("ctype"), "size": x.get("size"), "by": x.get("by_name"), "at": str(x["at"]),
+                      "url": storage.sign_url(r.cur, BUCKET, x["path"], 3600)})
+    for x in r.rows(None, """SELECT f.id, f.item, f.name, f.ctype, f.size, f.path, f.uploaded_at, s.id sid, s.cycle
+                             FROM dbo.af_files f JOIN dbo.af_submissions s ON s.id = f.sub_id
+                             WHERE f.emp_code = ? AND s.status = N'accepted' AND s.form = N'ly01' ORDER BY f.item, f.id""", code):
+        items.append({"id": f"emp{x['id']}", "cat": "tax", "kind": "emp", "src": f"af:{x['sid']}", "item": x["item"],
+                      "title": x["name"], "cycle": x["cycle"], "name": x["name"], "ctype": x["ctype"], "size": x["size"],
+                      "by": "พนักงานแนบ", "at": str(x["uploaded_at"]), "url": storage.sign_url(r.cur, BUCKET, x["path"], 3600)})
+    _log(r, code, "folder_view", "เปิดแฟ้มพนักงาน", _me(r))
+    return {"emp": {"code": code, "name": _name(e) if e else code, "dept": _dept(e) if e else "", "position": e.get("position") if e else "",
+                    "join": str(e["join_date"])[:10] if e.get("join_date") else None},
+            "items": items, "missing": _missing(r, code), "cycle": settings(r)["cycle"],
+            "can_write": r.has_perm("data.annual.write") or r.has_perm("data.fundforms.write")}
+
+
+def _sig_data(path):
+    if not path:
+        return ""
+    try:
+        import storage
+        d = storage.get("letter-assets", path)[0]
+        return ("data:image/jpeg;base64," if d[:3] == b"\xff\xd8\xff" else "data:image/png;base64,") + base64.b64encode(d).decode()
+    except Exception:
+        return ""
+
+
+@fn
+def af_folder_src(r, p_src):
+    """ข้อมูลสำหรับวาดฟอร์มเป็น PDF (ลายเซ็นกรรมการ/พยานส่งเป็น data URL — คนเปิดแฟ้มอาจไม่มีสิทธิ์อ่าน letter-assets)"""
+    _fview(r)
+    kind, _, sid = _s(p_src, 40).partition(":")
+    if kind == "af":
+        s = r.rows(None, "SELECT * FROM dbo.af_submissions WHERE id = ?", int(sid))
+        if not s or s[0]["form"] not in AF_CAT:
+            raise E("ไม่พบคำขอ")
+        s = s[0]
+        files = r.rows(None, "SELECT id, item, name, ctype, size FROM dbo.af_files WHERE sub_id = ? ORDER BY item, id", s["id"])
+        return {"kind": "af", "form": s["form"], "sub": {"id": s["id"], "emp_code": s["emp_code"], "emp_name": s["emp_name"],
+                "department": s["department"], "submitted_at": str(s["submitted_at"]), "payload": _j(s.get("payload")) or {}}, "files": files}
+    if kind == "fund":
+        s = r.row("fund_form_submission", "id = ?", int(sid))
+        if not s or s.get("form_type") != "pvd":
+            raise E("ไม่พบคำขอกองทุน")
+        c, w = _j(s.get("committee")) or {}, _j(s.get("witness")) or {}
+        sub = {k: (str(v) if k.endswith("_at") and v is not None else v) for k, v in s.items()
+               if k in ("id", "form_type", "emp_code", "emp_name", "department", "status", "submitted_at", "approved_at", "witnessed_at")}
+        sub.update({"payload": _j(s.get("payload")) or {}, "committee": c or None, "witness": w or None})
+        return {"kind": "fund", "sub": sub, "committee_sig": _sig_data(c.get("signature_path")), "witness_sig": _sig_data(w.get("signature_path"))}
+    raise E("แหล่งข้อมูลไม่ถูกต้อง")
+
+
+def _put_file(r, code, cat, kind, data, ctype, name, title, note=None, src=None, state=None, cycle=None):
+    import storage
+    ext = FOLDER_TYPES[ctype]
+    path = f"folder/{code}/{secrets.token_hex(12)}.{ext}"
+    storage.put(BUCKET, path, data, ctype, False)
+    return r.val("""INSERT INTO dbo.af_folder (emp_code, cat, kind, src, state, title, note, cycle, name, path, ctype, size, by_name, at)
+                    OUTPUT INSERTED.id VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                 code, cat, kind, src, state, title, note, cycle, name, path, ctype, len(data), _me(r), _now())
+
+
+def _b64(p_data, limit):
+    try:
+        data = base64.b64decode(p_data or "", validate=True)
+    except Exception:
+        raise E("ไฟล์เสีย ลองใหม่")
+    if not data:
+        raise E("ไฟล์ว่าง")
+    if len(data) > limit:
+        raise E(f"ไฟล์ใหญ่เกิน {limit // 1048576} MB")
+    return data
+
+
+@fn
+def af_folder_put_form(r, p_src, p_data):
+    """เก็บ PDF ของฟอร์มที่รับเรื่องแล้ว — แทนฉบับเดิมของแหล่งเดียวกัน (สถานะเปลี่ยน = เก็บใหม่ ฉบับเก่าลบ)
+    กรรมการกองทุนที่กดอนุมัติก็เก็บได้ (เก็บได้เฉพาะฟอร์มที่รับเรื่องแล้ว และเนื้อหาวาดจากข้อมูลในระบบ)"""
+    if not r.has_perm("data.fundforms.approve"):
+        _fwrite(r)
+    ensure(r)
+    src = _s(p_src, 40)
+    cur = next((x for x in _sources(r) if x["src"] == src), None) if src else None
+    if not cur:
+        raise E("ฟอร์มนี้ยังไม่ได้รับเรื่อง — เก็บเข้าแฟ้มไม่ได้")
+    data = _b64(p_data, 25 * 1048576)
+    if data[:4] != b"%PDF":
+        raise E("ไม่ใช่ไฟล์ PDF")
+    import storage
+    for old in r.rows(None, "SELECT id, path FROM dbo.af_folder WHERE kind = N'form' AND src = ?", src):
+        storage.remove(BUCKET, old["path"])
+        r.cur.execute("DELETE FROM dbo.af_folder WHERE id = ?", old["id"])
+    fid = _put_file(r, cur["emp_code"], cur["cat"], "form", data, "application/pdf", f"{cur['title']}.pdf", cur["title"],
+                    src=src, state=cur["state"], cycle=cur.get("cycle"))
+    _log(r, cur["emp_code"], "folder_form", f"เก็บ PDF {src} ({cur['state']}) เข้าแฟ้ม", _me(r))
+    return {"id": fid}
+
+
+@fn
+def af_folder_upload(r, p_emp_code, p_cat, p_name, p_type, p_data, p_title=None, p_note=None, p_cycle=None):
+    """HR แนบไฟล์เข้าแฟ้มเอง (เช่น ใบ AIA ที่สแกน / พนักงานใช้เอกสารเดิม)"""
+    _fwrite(r)
+    ensure(r)
+    code = _s(p_emp_code, 40).upper()
+    if not _emp_any(r, code):
+        raise E("ไม่พบพนักงาน")
+    if p_cat not in FOLDER_CATS:
+        raise E("หมวดไม่ถูกต้อง")
+    ctype = (p_type or "").lower()
+    if ctype not in FOLDER_TYPES:
+        raise E("แนบได้เฉพาะ PDF, JPG, PNG")
+    data = _b64(p_data, 20 * 1048576)
+    name = _s(p_name, 300) or f"file.{FOLDER_TYPES[ctype]}"
+    cyc = int(p_cycle) if str(p_cycle or "").isdigit() and 2560 <= int(p_cycle) <= 2600 else None
+    fid = _put_file(r, code, p_cat, "hr", data, ctype, name, _s(p_title, 300) or name, _s(p_note, 500) or None, cycle=cyc)
+    _log(r, code, "folder_upload", f"แนบ {p_cat}: {name}", _me(r))
+    return {"id": fid}
+
+
+@fn
+def af_folder_del(r, p_id):
+    """ลบได้เฉพาะไฟล์ที่ HR แนบเอง (PDF ฟอร์มที่รับเรื่องแล้วเป็นหลักฐาน ลบไม่ได้)"""
+    _fwrite(r)
+    x = r.rows(None, "SELECT * FROM dbo.af_folder WHERE id = ?", p_id)
+    if not x:
+        raise E("ไม่พบไฟล์")
+    x = x[0]
+    if x["kind"] != "hr":
+        raise E("PDF ฟอร์มที่รับเรื่องแล้วลบไม่ได้")
+    import storage
+    storage.remove(BUCKET, x["path"])
+    r.cur.execute("DELETE FROM dbo.af_folder WHERE id = ?", p_id)
+    _log(r, x["emp_code"], "folder_del", f"ลบไฟล์ {x['cat']}: {x.get('name')}", _me(r))
+    return {"ok": True}
