@@ -5,7 +5,7 @@ const read = p => $.NSString.stringWithContentsOfFileEncodingError(p, $.NSUTF8St
 const ROOT = $.NSFileManager.defaultManager.currentDirectoryPath.js;
 const strip = s => s.replace(/^import .*$/gm, "").replace(/^export \{[^}]*\};?$/gm, "").replace(/^export /gm, "");
 const src = `const { parseProcessed, leaveKinds, durMin, serialToISO } = (() => { ${strip(read(`${ROOT}/js/diligence-calc.js`))}; return { parseProcessed, leaveKinds, durMin, serialToISO }; })();\n` + strip(read(`${ROOT}/js/bonus-calc.js`));
-const M = new Function(`${src}; return { PARAMS_2026, WORK_INJURY, WORKED, DAYOFF, injuryHint, round2, suggestClass, durDays, dayEvent, eligibility, workedDays, deductions, money, compute, explain, readTime };`)();
+const M = new Function(`${src}; return { PARAMS_2026, WORK_INJURY, WORKED, DAYOFF, injuryHint, round2, suggestClass, durDays, dayEvent, eligibility, workedDays, deductions, money, compute, explain, readTime, levelAt };`)();
 let P = 0, F = 0;
 const eq = (a, b, m) => { if (JSON.stringify(a) === JSON.stringify(b)) P++; else { F++; console.log("FAIL " + m + "\n  got =" + JSON.stringify(a) + "\n  want=" + JSON.stringify(b)); } };
 const ev = (kind, d0, n, days = 1) => Array.from({ length: n }, (_, i) => { const t = new Date(Date.parse(d0 + "T00:00:00Z") + i * 864e5).toISOString().slice(0, 10); return { d: t, kind, days }; });
@@ -101,4 +101,11 @@ const rows = [["บริษัท"], [], ["", "", "", "", "", "", "เข้า
 const tm = M.readTime(rows).get("2026-10")[0];
 eq([tm.code, tm.agg.late_n, tm.agg.late_min, tm.events], ["AKR001", 1, 12, [{ d: "2026-10-02", kind: "ลาป่วย", days: 1, note: "ลาป่วย ไข้" }]], "อ่านไฟล์ดิบ TigerSoft");
 
+// เลื่อนเป็น M วันที่ 1 ธ.ค. (หลังช่วงนับวันลา) → ยังคิดเป็นระดับเดิม หักวันลา + ได้ส่วนแบ่ง (user 2026-12-03)
+{ const mv = [{ emp_code: "X", type: "Promotion", date: "2026-12-01", org_from: '{"job_level":"S3"}', org_to: { job_level: "M1" } }];
+  eq([M.levelAt({ job_level: "M1" }, mv, "2026-11-30"), M.levelAt({ job_level: "M1" }, mv, "2026-12-01"),
+      M.levelAt({ job_level: "M1" }, [{ ...mv[0], org_to: { job_level: "M1", _pending: true } }], "2026-11-30")], ["S3", "M1", "M1"], "ระดับ ณ 30 พ.ย.");
+  const rr = M.compute({ emps: [{ emp_code: "X", join_date: "2020-01-01", job_level: "M1", salary: 50000 }], moves: mv,
+    events: ev("ลากิจ", "2026-06-01", 2).map(x => ({ ...x, emp_code: "X" })) }).rows[0];
+  eq([rr.level, rr.M, rr.ded.total], ["S3", false, 2], "เลื่อน M 1 ธ.ค. ยังหักวันลา"); }
 console.log(F ? `ผ่าน ${P} ไม่ผ่าน ${F}` : `ผ่านทั้งหมด ${P} เคส`);

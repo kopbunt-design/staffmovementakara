@@ -267,7 +267,7 @@ import `js/app.js`. HR app `navigate("bonus")` redirects there (menu under เ�
   Hourly leave (user 2026-11-25): hours ÷ hours per working day — 8.5 (site 7.30–17.00), 8 on shift code BKK (Bangkok office)
   (`dayHours`, `durDays(v, shift)`), 2 dp, TigerSoft's "0-04:15" = half a day on every shift; the HR leave form takes hours too.
   Months uploaded before this keep the old ¼-day rounding until the TigerSoft file is uploaded again.
-  Level M: no deduction and no share of the special allocation. Special allocation = Σ amounts cut by deductions (not the
+  Level M: no deduction and no share of the special allocation — **level as of `stat_to` (30 Nov)** via `levelAt` (org_from of the first applied movement after it; user 2026-12-03: two S3 → M1 promotions on 1 Dec 2026 still get leave deducted and a share); the table shows "ปัจจุบัน M1" under it. Special allocation = Σ amounts cut by deductions (not the
   proration of new joiners) ÷ eligible non-M people, equal for everyone. Eligibility: joined by 31 Aug, day 119 of probation
   ≤ pay date, still employed on the pay date, not Australian nationality and not a DAY… code (`NOT_CONSIDERED`, user 2026-11-25), resignation submitted = out, retirement 1 Jan next year = in; HR can override
   per person with a reason. Suspension starting by 30 Nov counts in full (2.4).

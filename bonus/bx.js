@@ -106,7 +106,7 @@ async function boot() {
   try {
     const [emps, moves] = await Promise.all([
       fetchAll(() => supabase.from("employees").select("emp_code,firstname_th,lastname_th,division,department,section,position,job_level,join_date,end_date,status,contract_type,nationality").order("emp_code")),
-      fetchAll(() => supabase.from("movements").select("emp_code,type,date").gte("date", "2025-01-01"))]);
+      fetchAll(() => supabase.from("movements").select("emp_code,type,date,org_from,org_to").gte("date", "2025-01-01"))]);
     S.emps = emps.map(e => ({ ...e, emp_code: String(e.emp_code).toUpperCase() })); S.E = new Map(S.emps.map(e => [e.emp_code, e]));
     S.moves = moves.map(m => ({ ...m, emp_code: String(m.emp_code).toUpperCase() }));
     await loadYear();
@@ -201,7 +201,7 @@ function people() {
         <div class="search">${I.search}<input class="inp" id="q" placeholder="ค้นหารหัส / ชื่อ" value="${esc(S.q)}"></div></div></div>
       <div class="tbl-wrap tall"><table class="tbl"><thead><tr><th>พนักงาน</th><th>ระดับ</th><th>เริ่มงาน</th><th class="r">วันทำงาน</th><th>การปรับลด</th><th class="r">หัก (วัน)</th><th class="r">มีสิทธิ (วัน)</th>
         ${money ? `<th class="r">โบนัส</th><th class="r">เงินพิเศษ</th><th class="r">จัดสรร</th><th class="r">รวม</th>` : ""}</tr></thead><tbody>
-      ${rows.slice(0, 600).map(r => `<tr class="click" data-open="${esc(r.code)}"><td>${who(r.code)}</td><td>${esc(r.emp.job_level || "-")}</td><td class="small">${dTH(String(r.emp.join_date || "").slice(0, 10))}</td>
+      ${rows.slice(0, 600).map(r => `<tr class="click" data-open="${esc(r.code)}"><td>${who(r.code)}</td><td>${esc(r.level || "-")}${r.level !== (r.emp.job_level || "") ? `<div class="small muted">ปัจจุบัน ${esc(r.emp.job_level || "-")}</div>` : ""}</td><td class="small">${dTH(String(r.emp.join_date || "").slice(0, 10))}</td>
         <td class="r">${r.worked}</td>
         <td>${!r.ok ? `<span class="chip chip-red">ไม่มีสิทธิ์</span> <span class="small muted">${esc(r.why[0] || "")}</span>` : r.M ? `<span class="chip chip-blue">M ไม่ปรับลด</span>` : r.ded.lines.filter(l => l.ded).slice(0, 3).map(l => kchip(l.kind, ` ${num(l.ded)}`)).join(" ") || `<span class="chip chip-em">ไม่ถูกปรับลด</span>`}${r.override ? ` <span class="chip chip-gold">HR กำหนด</span>` : ""}</td>
         <td class="r ${r.ded.total ? "neg" : "muted"}">${r.ok ? num(r.ded.total) : "-"}</td><td class="r"><b>${r.ok ? num(r.eligibleDays) : "-"}</b></td>
@@ -222,7 +222,7 @@ async function drawer(code) {
   const adj = S.D.adj.filter(a => a.emp_code === code), ov = (S.D.ovr || {})[code];
   $("#fxDrawer").innerHTML = `<div class="dr-bg" data-x></div><div class="dr">
     <div class="dr-h"><button class="x" data-x>×</button><div class="t">${esc(nameOf(code))}</div>
-      <div class="s">${esc(code)} · ${esc(e.department || "")} · ${esc(e.position || "")} · ระดับ ${esc(e.job_level || "-")} · เริ่มงาน ${dTH(String(e.join_date || "").slice(0, 10))}${e.end_date ? ` · พ้นสภาพ ${dTH(e.end_date.slice(0, 10))}` : ""}</div>
+      <div class="s">${esc(code)} · ${esc(e.department || "")} · ${esc(e.position || "")} · ระดับ ${esc(r.level || "-")}${r.level !== (e.job_level || "") ? ` (ณ 30 พ.ย. · ปัจจุบัน ${esc(e.job_level || "-")})` : ""} · เริ่มงาน ${dTH(String(e.join_date || "").slice(0, 10))}${e.end_date ? ` · พ้นสภาพ ${dTH(e.end_date.slice(0, 10))}` : ""}</div>
       <div class="dr-stats"><div><span>วันทำงานในปี</span><b>${r.worked}</b></div><div><span>ถูกปรับลด</span><b>${num(r.ded.total)}</b></div><div><span>วันที่มีสิทธิ</span><b>${r.ok ? num(r.eligibleDays) : "—"}</b></div>
         <div><span>${money ? "รวมได้รับ" : "สาย / ออกก่อน"}</span><b>${money ? (r.ok && r.m ? baht(r.total) : "—") : `${lt.late_n} / ${lt.early_n} ครั้ง`}</b></div></div></div>
     <div class="dr-b">
@@ -653,7 +653,7 @@ function xlsx(name, aoa, sheet) {
 function exportPay() {
   const P = S.P, rows = S.R.rows.filter(r => r.worked > 0);
   const aoa = [["รหัส", "ชื่อ-สกุล", "แผนก", "ระดับ", "วันเริ่มงาน", "มีสิทธิ์", "เหตุผล", "วันทำงาน", "หัก (วัน)", "รายละเอียดการหัก", "วันที่มีสิทธิ", "เงินเดือนฐาน", "เงินโบนัส", "เงินพิเศษ", "ยอดที่ถูกปรับลด", "เงินจัดสรรพิเศษ", "รวมจ่าย"],
-    ...rows.map(r => [r.code, nameOf(r.code), r.emp.department || "", r.emp.job_level || "", String(r.emp.join_date || "").slice(0, 10), r.ok ? "Y" : "N", r.why.join(" · "), r.worked, r.ok ? r.ded.total : "",
+    ...rows.map(r => [r.code, nameOf(r.code), r.emp.department || "", r.level || "", String(r.emp.join_date || "").slice(0, 10), r.ok ? "Y" : "N", r.why.join(" · "), r.worked, r.ok ? r.ded.total : "",
       r.ded.lines.filter(l => l.ded).map(l => `${l.kind} ${l.days} วัน → ${l.ded}`).join(" · "), r.ok ? r.eligibleDays : 0, S.D.salary?.[r.code] ?? "",
       r.ok && r.m ? r.m.bonus : 0, r.ok && r.m ? r.m.special : 0, r.ok && r.m ? r.m.cut : 0, r.alloc, r.total])];
   aoa.push([], ["", "รวม", "", "", "", `${S.R.nOk} คน`, "", "", "", "", "", "", rows.reduce((t, r) => t + (r.ok && r.m ? r.m.bonus : 0), 0), rows.reduce((t, r) => t + (r.ok && r.m ? r.m.special : 0), 0), S.R.pool, rows.reduce((t, r) => t + r.alloc, 0), rows.reduce((t, r) => t + r.total, 0)],

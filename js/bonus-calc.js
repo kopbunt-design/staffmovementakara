@@ -225,6 +225,15 @@ export function money(salary, eligibleDays, worked, P = PARAMS_2026) {
   const fullB = round2(s * P.mult * worked / yd), fullS = round2(P.special * worked / yd);
   return { bonus, special, fullB, fullS, cut: round2(fullB + fullS - bonus - special) };
 }
+// ระดับ ณ วันสุดท้ายของช่วงนับวันลา (stat_to, 30 พ.ย.) — เลื่อนเป็น M หลังวันนั้น (เช่น 1 ธ.ค.) ยังคิดหักวันลาและได้ส่วนแบ่ง
+// เหมือนระดับเดิม (user 2026-12-03) · ใช้ org_from.job_level ของ movement แรกที่ลงวันที่หลัง stat_to (ที่ปรับทะเบียนแล้ว)
+const _obj = v => { if (!v) return null; if (typeof v === "object") return v; try { return JSON.parse(v); } catch { return null; } };
+export function levelAt(emp, moves, date) {
+  const cur = str(emp?.job_level);
+  const later = (moves || []).map(m => ({ d: str(m.date).slice(0, 10), f: _obj(m.org_from), t: _obj(m.org_to) }))
+    .filter(x => x.d > date && x.f?.job_level && !x.t?._pending).sort((a, b) => a.d.localeCompare(b.d));
+  return later.length ? str(later[0].f.job_level) : cur;
+}
 // คำนวณทั้งบริษัท: emps = ทะเบียน (emp_code, join_date, end_date, job_level, salary?) · data = ผลจากเซิร์ฟเวอร์
 export function compute({ emps = [], moves = [], events = [], adj = [], types = {}, offMonths = new Set(), overrides = {} }, P = PARAMS_2026) {
   const evBy = new Map(), adjBy = new Map(), mvBy = new Map();
@@ -236,10 +245,11 @@ export function compute({ emps = [], moves = [], events = [], adj = [], types = 
     let why = eligibility(e, mvBy.get(code) || [], P);
     if (ov.elig === "yes") why = []; else if (ov.elig === "no") why = [ov.note || "HR กำหนดว่าไม่มีสิทธิ์"];
     const worked = workedDays(e.join_date, P);
-    const dd = deductions({ events: evBy.get(code) || [], adj: adjBy.get(code) || [], types, join: str(e.join_date).slice(0, 10) || null, level: e.job_level, offMonths }, P);
+    const level = levelAt(e, mvBy.get(code), P.stat_to);
+    const dd = deductions({ events: evBy.get(code) || [], adj: adjBy.get(code) || [], types, join: str(e.join_date).slice(0, 10) || null, level, offMonths }, P);
     const eligibleDays = Math.max(0, round2(worked - dd.total));
     const m = e.salary != null ? money(e.salary, eligibleDays, worked, P) : null;
-    return { code, emp: e, ok: !why.length, why, worked, ded: dd, eligibleDays, m, M: isM(e.job_level), override: ov.elig || null };
+    return { code, emp: e, ok: !why.length, why, worked, ded: dd, eligibleDays, m, level, M: isM(level), override: ov.elig || null };
   });
   const ok = rows.filter(r => r.ok), share = ok.filter(r => !r.M);
   const pool = round2(ok.reduce((t, r) => t + (r.m?.cut || 0), 0));
