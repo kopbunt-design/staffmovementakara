@@ -60,6 +60,8 @@ _DDL = {
 PERMS = [("page.annual", "page", "HR Self-Service · อัปเดตข้อมูลประจำปี", "ดูคำขอที่พนักงานส่ง (ผู้รับผลประโยชน์ · ล.ย.01 · กองทุน) (/connect/hr.html)", "page.fundforms"),
          ("data.annual.write", "data", "จัดการ HR Self-Service", "รับเรื่อง/ส่งกลับคำขอ ตั้งค่าเปิด-ปิดรับ ตั้งเลขยืนยันตัวให้พนักงาน", "data.fundforms.write")]
 FORMS = ["benef_co", "ly01", "pvd_apply", "pvd_rate", "pvd_benef"]
+FORM_TH = {"benef_co": "ผู้รับผลประโยชน์สวัสดิการบริษัท", "ly01": "ล.ย.01", "pvd_apply": "สมัคร PVD",
+           "pvd_rate": "เปลี่ยนอัตราสะสม PVD", "pvd_benef": "ผู้รับผลประโยชน์ PVD"}
 PVD_REQ = {"pvd_apply": "apply", "pvd_benef": "beneficiary", "pvd_rate": "rate"}
 POLICIES = ("PF1103", "PF4103", "PF6103", "PFM103", "PF2103")
 # ล.ย.01 (เหมือน LY_ITEMS ใน js/annual-calc.js — user 2026-12-02): บุตร/บิดามารดาใส่รายคน + เลขบัตร · เบี้ยประกัน กองทุน ดอกเบี้ยบ้าน
@@ -629,6 +631,9 @@ def af_my_submit(r, p_token=None, p_form=None, p_payload=None):
         if ids:
             r.cur.execute(f"UPDATE dbo.af_files SET sub_id = ? WHERE emp_code = ? AND id IN ({','.join('?' * len(ids))})", sid, code, *ids)
     _log(r, code, "submit", f"ส่ง {form} #{sid}" + (f" (คำขอกองทุน #{fund_id})" if fund_id else ""), "พนักงาน")
+    # กระดิ่งระบบ HR (เห็นเฉพาะผู้มี page.annual — กรองที่ js/app.js) · ไม่มีข้อมูลในรายละเอียดนอกจากรหัส/ชื่อ
+    r.notify(f"HR Self-Service: {FORM_TH.get(form, form)} {'ส่งใหม่' if prev else 'รอตรวจ'}", f"{code} {_name(e)}", None,
+             f"/connect/hr.html#/list/{sid}")
     return {"id": sid, "fund_id": fund_id, "me": _my(r, e)}
 
 
@@ -665,6 +670,8 @@ def af_list(r, p_cycle=None):
     for s in subs:
         p = _j(s.get("payload")) or {}
         p.pop("signature", None)
+        if p.get("hr_sign"):
+            p["hr_sign"] = {k: v for k, v in p["hr_sign"].items() if k != "sig"}
         f = fund.get(s.get("fund_sub_id")) or {}
         out.append({"id": s["id"], "form": s["form"], "emp_code": s["emp_code"], "emp_name": s["emp_name"], "department": s["department"],
                     "status": "cancelled" if s["status"] == "cancelled" else (f.get("status") or s["status"]),
@@ -710,6 +717,22 @@ def af_set_status(r, p_id, p_status, p_note=None):
     if p_status == "rejected" and not note:
         raise E("กรุณาระบุเหตุผลที่ส่งกลับ — พนักงานจะเห็นข้อความนี้")
     who = _me(r)
+    # FM-028: HR ที่กดรับลงนามในช่อง "พยาน / ผู้รับรอง" ด้วยลายเซ็นใน letter_signers (เก็บรูป ณ วันที่รับไว้ในฉบับนั้น)
+    pay = _j(s.get("payload")) or {}
+    if s["form"] == "benef_co" and (p_status == "accepted" or pay.get("hr_sign")):
+        if p_status == "accepted":
+            g = r.signer(r.uid) or {}
+            if not g.get("signature_path"):
+                raise E("ยังไม่มีลายเซ็นของคุณในระบบ — ตั้งลายเซ็นที่หน้า ตั้งค่าลายเซ็น ของระบบ HR ก่อน แล้วกดรับเรื่องอีกครั้ง")
+            import storage
+            data = storage.get("letter-assets", g["signature_path"])[0]
+            mime = "image/jpeg" if data[:3] == b"\xff\xd8\xff" else "image/png"
+            pay["hr_sign"] = {"uid": r.uid, "name": g.get("name_th") or g.get("name_en") or who,
+                              "title": g.get("title_th") or g.get("title_en") or "",
+                              "sig": f"data:{mime};base64," + base64.b64encode(data).decode(), "at": _bkk_today()}
+        else:
+            pay.pop("hr_sign", None)
+        r.cur.execute("UPDATE dbo.af_submissions SET payload = ? WHERE id = ?", json.dumps(pay, ensure_ascii=False), p_id)
     r.cur.execute("UPDATE dbo.af_submissions SET status = ?, hr_note = ?, updated_at = ?, updated_by_name = ? WHERE id = ?",
                   p_status, note if p_status == "rejected" else None, _now(), who, p_id)
     _log(r, s["emp_code"], "status", f"{s['form']} #{p_id} → {p_status}" + (f": {note}" if note else ""), who)

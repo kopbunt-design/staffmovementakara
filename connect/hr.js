@@ -63,6 +63,8 @@ function route() {
   document.querySelectorAll("#fxNav a[data-r]").forEach(a => a.classList.toggle("on", a.dataset.r === r));
   ({ overview, list, people, login: loginPage, settings: settingsPage, log: logPage }[r] || overview)();
   window.scrollTo(0, 0);
+  const id = +(location.hash.match(/^#\/?list\/(\d+)/) || [])[1];   // ลิงก์จากกระดิ่งระบบ HR: #/list/<id>
+  if (id) { history.replaceState(null, "", "#/list"); openSub(id); }
 }
 const live = () => S.L.filter(x => x.status !== "cancelled");
 const byEmp = () => { const m = new Map(); for (const x of live()) { const o = m.get(x.emp_code) || {}; if (!o[x.form]) o[x.form] = x; m.set(x.emp_code, o); } return m; };
@@ -182,7 +184,7 @@ async function openSub(id) {
   };
   $("#fxDrawer").querySelectorAll("[data-a]").forEach(b => b.onclick = async () => {
     const st = b.dataset.a;
-    const go = async note => { await rpc("af_set_status", { p_id: X.id, p_status: st, p_note: note || null }); toast(st === "accepted" ? "รับเรื่องแล้ว" : st === "rejected" ? "ส่งกลับแล้ว — พนักงานเห็นเหตุผลในหน้า HR Self-Service" : "เปลี่ยนสถานะแล้ว", "success");
+    const go = async note => { await rpc("af_set_status", { p_id: X.id, p_status: st, p_note: note || null }); toast(st === "accepted" ? (X.form === "benef_co" ? "รับเรื่องแล้ว — ลงนามช่องพยาน / ผู้รับรองด้วยลายเซ็นของคุณ" : "รับเรื่องแล้ว") : st === "rejected" ? "ส่งกลับแล้ว — พนักงานเห็นเหตุผลในหน้า HR Self-Service" : "เปลี่ยนสถานะแล้ว", "success");
       close(); await load(); route(); };
     if (st !== "rejected") return go().catch(e => toast(e.message, "error"));
     modal("ส่งกลับให้แก้ไข", `<label class="fld"><span>เหตุผล (พนักงานจะเห็นข้อความนี้)</span><textarea class="inp" id="rNote" style="height:90px;padding:10px" placeholder="เช่น หนังสือรับรองเบี้ยประกันไม่ใช่ปีนี้ / รูปอ่านไม่ออก"></textarea></label>`, "ส่งกลับ",

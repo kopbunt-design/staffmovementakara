@@ -8,7 +8,7 @@ const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": 
 const f = (v, w, cls = "") => `<span class="f ${cls}" style="min-width:${w}">${esc(v) || "&nbsp;"}</span>`;
 const bx = on => `<span class="bx">${on ? "✓" : ""}</span>`;
 const money = n => Number(n || 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const sigOk = s => (/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(s || "") ? s : "");
+const sigOk = s => (/^data:image\/(png|jpeg);base64,[A-Za-z0-9+/=]+$/.test(s || "") ? s : "");
 export const COMPANY = "บริษัท อัครา รีซอร์สเซส จำกัด (มหาชน)";
 
 function sign(role, name, sig, date) {
@@ -40,7 +40,7 @@ export function fm028(sub) {
     <p class="mt3 ind">ในกรณีเกิดข้อพิพาทเกี่ยวกับสิทธิของผู้รับผลประโยชน์ บริษัทไม่มีหน้าที่รับผิดชอบต่อข้อพิพาทดังกล่าว และการจ่ายเงินให้แก่
       ผู้รับผลประโยชน์ตามที่ระบุในเอกสารฉบับนี้ ให้ถือว่าบริษัทได้ปฏิบัติภาระผูกพันครบถ้วนสมบูรณ์แล้ว และไม่มีผู้ใดมีสิทธิเรียกร้องใด ๆ
       ต่อบริษัทเพิ่มเติมอีก</p>
-    <div class="sigs">${sign("พนักงานผู้แสดงเจตนา", sub.emp_name, sigOk(p.signature), thDate(sub.submitted_at))}${sign("พยาน / ผู้รับรอง", "", "", "")}</div>
+    <div class="sigs">${sign("พนักงานผู้แสดงเจตนา", sub.emp_name, sigOk(p.signature), thDate(sub.submitted_at))}${sign("พยาน / ผู้รับรอง", p.hr_sign?.name || "", sigOk(p.hr_sign?.sig), thDate(p.hr_sign?.at))}</div>
     <div class="foot"><span>AKR-OHR-FM-028 Rev. 00</span><span>Effective Date:25-Feb-2026</span><span>Page 1 of 1</span></div>
     ${sub.id ? `<div class="ref">ส่งออนไลน์ผ่าน Akara HR Self-Service · #${sub.id} · ${esc(new Date(sub.submitted_at).toLocaleString("th-TH"))}</div>` : ""}
   </section>`;

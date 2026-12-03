@@ -200,9 +200,12 @@ export async function notify(title, detail = "", opts = {}) {
   // ไม่ต้อง push เข้า notifItems เอง — realtime (startRealtime) จะรับ event INSERT มา render ให้ทุกเครื่อง รวมเครื่องนี้ด้วย
 }
 
+// แจ้งเตือนที่ลิงก์ไปเว็บย่อยที่มีสิทธิ์แยก (เช่น HR Self-Service) เห็นเฉพาะคนที่มีสิทธิ์หน้านั้น
+const NOTIF_PERM = [["/connect/", "page.annual"]];
+const notifVisible = n => NOTIF_PERM.every(([pre, perm]) => !String(n.link || "").startsWith(pre) || can(perm));
 async function loadNotifications() {
-  const { data } = await supabase.from("notifications").select("*").order("created_at", { ascending:false }).limit(60);
-  notifItems = data || [];
+  const [{ data }] = await Promise.all([supabase.from("notifications").select("*").order("created_at", { ascending:false }).limit(80), permsReady]);
+  notifItems = (data || []).filter(notifVisible).slice(0, 60);
   notifUnread = notifItems.filter(n => n.created_at > notifLastSeen).length;
   renderNotifBell();
   renderNotifPanel();
@@ -210,7 +213,7 @@ async function loadNotifications() {
 
 // รับแจ้งเตือนใหม่จาก realtime (ของตัวเองหรือ user อื่นก็ได้) มาต่อบนสุดของรายการ
 function pushNotification(row) {
-  if (notifItems.some(n => n.id === row.id)) return; // กันซ้ำ
+  if (notifItems.some(n => n.id === row.id) || !notifVisible(row)) return; // กันซ้ำ / ไม่มีสิทธิ์หน้านั้น
   notifItems.unshift(row);
   if (notifItems.length > 60) notifItems.length = 60;
   notifUnread++;
