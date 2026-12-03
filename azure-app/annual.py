@@ -879,7 +879,7 @@ def af_folders(r):
         c["n"][x["cat"]] = x["n"]
         c["last"] = max(filter(None, [c["last"], str(x["last"])]))
     for x in r.rows(None, """SELECT f.emp_code, COUNT(*) n FROM dbo.af_files f JOIN dbo.af_submissions s ON s.id = f.sub_id
-                             WHERE s.status = N'accepted' AND s.form = N'ly01' GROUP BY f.emp_code"""):
+                             WHERE (s.status = N'accepted' OR EXISTS (SELECT 1 FROM dbo.af_folder x WHERE x.kind = N'form' AND x.src = CONCAT(N'af:', s.id))) AND s.form = N'ly01' GROUP BY f.emp_code"""):
         c = cnt.setdefault(x["emp_code"].strip().upper(), {"n": {}, "last": None})
         c["n"]["tax"] = c["n"].get("tax", 0) + x["n"]
     miss = {}
@@ -920,7 +920,7 @@ def af_folder_get(r, p_emp_code):
                       "url": storage.sign_url(r.cur, BUCKET, x["path"], 3600)})
     for x in r.rows(None, """SELECT f.id, f.item, f.name, f.ctype, f.size, f.path, f.uploaded_at, s.id sid, s.cycle
                              FROM dbo.af_files f JOIN dbo.af_submissions s ON s.id = f.sub_id
-                             WHERE f.emp_code = ? AND s.status = N'accepted' AND s.form = N'ly01' ORDER BY f.item, f.id""", code):
+                             WHERE f.emp_code = ? AND (s.status = N'accepted' OR EXISTS (SELECT 1 FROM dbo.af_folder x WHERE x.kind = N'form' AND x.src = CONCAT(N'af:', s.id))) AND s.form = N'ly01' ORDER BY s.id DESC, f.item, f.id""", code):
         items.append({"id": f"emp{x['id']}", "cat": "tax", "kind": "emp", "src": f"af:{x['sid']}", "item": x["item"],
                       "title": x["name"], "cycle": x["cycle"], "name": x["name"], "ctype": x["ctype"], "size": x["size"],
                       "by": "พนักงานแนบ", "at": str(x["uploaded_at"]), "url": storage.sign_url(r.cur, BUCKET, x["path"], 3600)})
@@ -991,7 +991,7 @@ def _b64(p_data, limit):
 
 @fn
 def af_folder_put_form(r, p_src, p_data):
-    """เก็บ PDF ของฟอร์มที่รับเรื่องแล้ว — แทนฉบับเดิมของแหล่งเดียวกัน (สถานะเปลี่ยน = เก็บใหม่ ฉบับเก่าลบ)
+    """เก็บ PDF ของฟอร์มที่รับเรื่องแล้ว — ทุกฉบับ/ทุกสถานะเก็บไว้ (ฉบับก่อนหน้าไม่ลบ)
     กรรมการกองทุนที่กดอนุมัติก็เก็บได้ (เก็บได้เฉพาะฟอร์มที่รับเรื่องแล้ว และเนื้อหาวาดจากข้อมูลในระบบ)"""
     if not r.has_perm("data.fundforms.approve"):
         _fwrite(r)
@@ -1003,8 +1003,9 @@ def af_folder_put_form(r, p_src, p_data):
     data = _b64(p_data, 25 * 1048576)
     if data[:4] != b"%PDF":
         raise E("ไม่ใช่ไฟล์ PDF")
+    # เก็บทุกฉบับ (user 2026-12-03) — สถานะเดียวกันซ้ำ = แทนฉบับเดิมของสถานะนั้น · สถานะใหม่ (เช่น กรรมการอนุมัติ) = เพิ่มฉบับใหม่
     import storage
-    for old in r.rows(None, "SELECT id, path FROM dbo.af_folder WHERE kind = N'form' AND src = ?", src):
+    for old in r.rows(None, "SELECT id, path FROM dbo.af_folder WHERE kind = N'form' AND src = ? AND state = ?", src, cur["state"]):
         storage.remove(BUCKET, old["path"])
         r.cur.execute("DELETE FROM dbo.af_folder WHERE id = ?", old["id"])
     fid = _put_file(r, cur["emp_code"], cur["cat"], "form", data, "application/pdf", f"{cur['title']}.pdf", cur["title"],

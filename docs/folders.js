@@ -107,6 +107,9 @@ function drawEmp() {
   const its = d.items.filter(x => x.cat === S.cat), miss = d.missing.filter(x => x.cat === S.cat);
   const count = k => d.items.filter(x => x.cat === k).length;
   const forms = its.filter(x => x.kind === "form"), emp = its.filter(x => x.kind === "emp"), hr = its.filter(x => x.kind === "hr");
+  // พนักงานส่งใหม่ / สถานะเปลี่ยน = เก็บทุกฉบับ · ฉบับใหม่สุดของแต่ละเรื่อง (ชื่อเดียวกัน) = ฉบับล่าสุด (user 2026-12-03)
+  const seen = new Set();
+  for (const x of [...forms].sort((a, b) => String(b.at).localeCompare(String(a.at)))) { x.latest = !seen.has(x.title); seen.add(x.title); }
   $("#efMain").innerHTML = `<div class="ef-head card">
       <button class="ef-back" id="efBack" title="กลับรายชื่อ">‹</button>
       <div class="ef-av">${esc(ini(e.name))}</div>
@@ -144,11 +147,13 @@ function group(title, list) {
 function fileCard(x) {
   const pdf = /pdf/.test(x.ctype || ""), img = /^image\//.test(x.ctype || "");
   const sub = x.kind === "emp" ? (LY[x.item]?.label || x.item || "") : x.note || "";
-  const who = x.kind === "form" ? `<em class="bd g">จากฟอร์มออนไลน์</em>` : x.kind === "emp" ? `<em class="bd n">พนักงานแนบ</em>` : `<em class="bd p">HR แนบ · ${esc(x.by || "")}</em>`;
-  return `<div class="ef-file">
+  const ST = { accepted: "รับเรื่องแล้ว", "accepted+sign": "รับเรื่อง · HR ลงนามแล้ว", approved: "กรรมการอนุมัติแล้ว" };
+  const ver = x.kind === "form" ? (x.latest ? `<em class="bd ef-new">ฉบับล่าสุด</em>` : `<em class="bd n">ฉบับเดิม</em>`) : "";
+  const who = x.kind === "form" ? `<span class="ef-tags">${ver}<em class="bd g">${esc(ST[x.state] || "จากฟอร์มออนไลน์")}</em></span>` : x.kind === "emp" ? `<em class="bd n">พนักงานแนบ</em>` : `<em class="bd p">HR แนบ · ${esc(x.by || "")}</em>`;
+  return `<div class="ef-file ${x.kind === "form" && !x.latest ? "old" : ""}">
     <a class="ef-th ${pdf ? "pdf" : img ? "img" : ""}" href="${esc(x.url)}" target="_blank" rel="noopener" ${img ? `style="background-image:url('${esc(x.url)}')"` : ""}>${img ? "" : `<span>${pdf ? "PDF" : "FILE"}</span>`}</a>
     <div class="t"><b title="${esc(x.title)}">${esc(x.title)}</b>${sub ? `<span class="s">${esc(sub)}</span>` : ""}
-      <span class="m">${thDate(x.at)}${x.cycle ? ` · รอบ ${x.cycle}` : ""}${x.size ? ` · ${kb(x.size)}` : ""}</span>${who}</div>
+      <span class="m">${thDate(x.at)}${x.kind === "emp" && x.src ? ` · แนบกับคำขอ #${esc(String(x.src).slice(3))}` : ""}${x.cycle ? ` · รอบ ${x.cycle}` : ""}${x.size ? ` · ${kb(x.size)}` : ""}</span>${who}</div>
     <div class="ef-act"><a class="btn btn-sm" href="${esc(x.url)}" target="_blank" rel="noopener" title="เปิด">${svg(I.open)}</a>
       ${x.kind === "hr" && S.d.can_write ? `<button class="btn btn-sm" data-del="${x.id}" title="ลบ">${svg(I.del)}</button>` : ""}</div></div>`;
 }
