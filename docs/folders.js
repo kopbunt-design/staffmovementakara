@@ -26,7 +26,21 @@ const CATS = [
     ic: '<rect x="4" y="2" width="16" height="20" rx="2"/><path d="M8 6h8M8 10h8M8 14h4M14 18h2"/>' },
   { k: "aia", t: "ประกันกลุ่ม AIA", s: "HR สแกนใบเปลี่ยนผู้รับผลประโยชน์แล้วแนบ", c: "c-aia",
     ic: '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/><path d="m9 12 2 2 4-4"/>' },
+  // เอกสารบุคคล — HR แนบเอง (user 2026-12-03) · หนังสือเตือนต้องมีสิทธิ์หมวดวินัย · PAF ต้องเห็นเงินเดือน (เซิร์ฟเวอร์กรองให้)
+  { k: "memo", g: "person", t: "บันทึก", s: "บันทึกข้อความ · บันทึกการสนทนา · บันทึกเหตุการณ์", c: "c-memo", ph: "เช่น บันทึกการตักเตือนด้วยวาจา",
+    ic: '<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/>' },
+  { k: "warn", g: "person", t: "หนังสือเตือน", s: "เอกสารลับ · เห็นเฉพาะผู้มีสิทธิ์หมวดวินัย", c: "c-warn", ph: "เช่น หนังสือเตือนครั้งที่ 1 — มาสาย",
+    ic: '<path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/><path d="M12 9v4M12 17h.01"/>' },
+  { k: "paf", g: "person", t: "PAF", s: "Personnel Action Form · มีเงินเดือน เห็นเฉพาะผู้มีสิทธิ์", c: "c-paf", ph: "เช่น PAF-012-2026 ปรับตำแหน่ง",
+    ic: '<path d="M17 1l4 4-4 4"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><path d="M7 23l-4-4 4-4"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/>' },
+  { k: "other", g: "person", t: "อื่น ๆ", s: "เอกสารอื่นของพนักงาน", c: "c-other", ph: "เช่น สำเนาใบอนุญาตขับขี่",
+    ic: '<path d="M21 8v13H3V8"/><path d="M1 3h22v5H1zM10 12h4"/>' },
 ];
+const GROUPS = [["annual", "เอกสารประจำปี"], ["person", "เอกสารบุคคล"]];
+const grp = c => c.g || "annual";
+const ANNUAL = new Set(["pvd", "benef", "tax", "aia"]);
+const visible = cats => CATS.filter(c => !cats || cats.includes(c.k));
+const dateOf = x => x.doc_date || x.at;
 const CAT = Object.fromEntries(CATS.map(c => [c.k, c]));
 const svg = p => `<svg viewBox="0 0 24 24">${p}</svg>`;
 const I = {
@@ -61,9 +75,12 @@ function draw() {
   const L = S.list, tot = k => L.people.reduce((t, p) => t + (p.n[k] || 0), 0);
   const withDocs = L.people.filter(p => Object.keys(p.n).length).length;
   $("#spMain").innerHTML = `<div class="sp-head"><div class="t"><div class="sp-title">แฟ้มพนักงาน</div>
-      <div class="sp-sub">เอกสารประจำปีที่ HR รับเรื่องแล้ว เก็บเป็น PDF แยกโฟลเดอร์ต่อคน · HR แนบไฟล์เพิ่มได้ทุกหมวด</div></div>
+      <div class="sp-sub">เอกสารประจำปีและเอกสารบุคคล แยกโฟลเดอร์ต่อคน · ฟอร์มที่รับเรื่องแล้วเก็บเป็น PDF เอง · HR แนบไฟล์เพิ่มได้ทุกหมวด</div></div>
       ${L.missing_total && L.can_write ? `<button class="btn btn-p" id="efAll">${svg(I.spark)} เก็บ PDF ที่ค้าง (${L.missing_total})</button>` : ""}</div>
-    <div class="ef-kpis">${CATS.map(c => `<div class="ef-kpi ${c.c}"><div class="ef-ic">${svg(c.ic)}</div><div><div class="l">${esc(c.t)}</div><div class="v">${tot(c.k).toLocaleString()}</div><div class="m">ไฟล์ในแฟ้ม</div></div></div>`).join("")}</div>
+    <div class="ef-kpis">${GROUPS.map(([g, gt]) => { const cs = visible(L.cats).filter(c => grp(c) === g); return cs.length ? `<div class="ef-kg card">
+        <div class="ef-kgh"><b>${gt}</b><span>${cs.reduce((t, c) => t + tot(c.k), 0).toLocaleString()} ไฟล์</span></div>
+        <div class="ef-kgr" style="grid-template-columns:repeat(${cs.length},minmax(0,1fr))">${cs.map(c => `<div class="ef-kpi ${c.c}"><div class="ef-ic">${svg(c.ic)}</div>
+          <div><div class="v">${tot(c.k).toLocaleString()}</div><div class="l">${esc(c.t)}</div></div></div>`).join("")}</div></div>` : ""; }).join("")}</div>
     <div class="ef-wrap ${S.emp ? "has-emp" : ""}">
       <aside class="ef-list card">
         <div class="ef-search">${svg(I.search)}<input class="in" id="efQ" placeholder="ค้นหา ชื่อ / รหัส / แผนก" value="${esc(S.q)}"></div>
@@ -79,13 +96,13 @@ function draw() {
   $("#efAll")?.addEventListener("click", fileAll);
 }
 const emptyMain = () => `<div class="ef-empty card">${svg(I.folder)}<b>เลือกพนักงานทางซ้ายเพื่อเปิดแฟ้ม</b>
-  <span>แต่ละแฟ้มมี 4 หมวด — PDF ฟอร์มที่รับเรื่องแล้วจะเข้าแฟ้มเองตอน HR กดรับเรื่อง</span></div>`;
+  <span>เอกสารประจำปี 4 หมวด + เอกสารบุคคล (บันทึก · หนังสือเตือน · PAF · อื่น ๆ) — PDF ฟอร์มที่รับเรื่องแล้วเข้าแฟ้มเอง</span></div>`;
 function drawRows() {
   const rows = people();
   $("#efRows").innerHTML = rows.slice(0, 400).map(p => `<button class="ef-row ${S.emp === p.code ? "on" : ""}" data-c="${esc(p.code)}">
       <span class="ef-fd">${svg(I.folder)}<i>${esc(ini(p.name))}</i></span>
       <span class="t"><b>${esc(p.name)}${p.active ? "" : ` <em class="bd n">พ้นสภาพ</em>`}</b><span>${esc(p.code)} · ${esc(p.dept || "-")}</span></span>
-      <span class="ef-dots">${CATS.map(c => `<i class="${c.c} ${p.n[c.k] ? "on" : ""}" title="${esc(c.t)} ${p.n[c.k] || 0} ไฟล์"></i>`).join("")}${p.missing ? `<em class="ef-miss" title="รับเรื่องแล้วแต่ยังไม่มี PDF">${p.missing}</em>` : ""}</span>
+      <span class="ef-dots">${visible(S.list.cats).map(c => `<i class="${c.c} ${p.n[c.k] ? "on" : ""}" title="${esc(c.t)} ${p.n[c.k] || 0} ไฟล์"></i>`).join("")}${p.missing ? `<em class="ef-miss" title="รับเรื่องแล้วแต่ยังไม่มี PDF">${p.missing}</em>` : ""}</span>
     </button>`).join("") + (rows.length > 400 ? `<div class="ef-more">แสดง 400 จาก ${rows.length} คน — พิมพ์ค้นหาเพื่อกรอง</div>` : "")
     || `<div class="ef-more">ไม่พบพนักงาน</div>`;
   document.querySelectorAll(".ef-row").forEach(b => b.onclick = () => { history.replaceState(null, "", `#/folders/${encodeURIComponent(b.dataset.c)}`); openEmp(b.dataset.c); });
@@ -98,7 +115,8 @@ async function openEmp(code) {
   $("#efMain").innerHTML = `<div class="sp-loading">กำลังเปิดแฟ้ม…</div>`;
   try { S.d = await rpc("af_folder_get", { p_emp_code: code }); } catch (e) { $("#efMain").innerHTML = `<div class="card card-b">${esc(e.message)}</div>`; return; }
   const n = k => S.d.items.filter(x => x.cat === k).length + S.d.missing.filter(x => x.cat === k).length;
-  if (!n(S.cat)) S.cat = (CATS.find(c => n(c.k)) || CATS[0]).k;
+  const vc = visible(S.d.cats);
+  if (!vc.some(c => c.k === S.cat) || !n(S.cat)) S.cat = (vc.find(c => n(c.k)) || vc[0]).k;
   drawEmp();
 }
 
@@ -107,16 +125,20 @@ function drawEmp() {
   const its = d.items.filter(x => x.cat === S.cat), miss = d.missing.filter(x => x.cat === S.cat);
   const count = k => d.items.filter(x => x.cat === k).length;
   const forms = its.filter(x => x.kind === "form"), emp = its.filter(x => x.kind === "emp"), hr = its.filter(x => x.kind === "hr");
-  // พนักงานส่งใหม่ / สถานะเปลี่ยน = เก็บทุกฉบับ · ฉบับใหม่สุดของแต่ละเรื่อง (ชื่อเดียวกัน) = ฉบับล่าสุด (user 2026-12-03)
-  const seen = new Set();
-  for (const x of [...forms].sort((a, b) => String(b.at).localeCompare(String(a.at)))) { x.latest = !seen.has(x.title); seen.add(x.title); }
+  // เก็บทุกฉบับ · หมวดประจำปี: ฉบับใหม่สุด (วันที่เอกสาร ไม่มีก็วันที่แนบ) = ฉบับล่าสุด รวมไฟล์ที่ HR แนบเอง (user 2026-12-03)
+  //   PVD แยกตามเรื่อง (สมัคร / อัตราสะสม / ผู้รับผลประโยชน์) — ไฟล์ PVD ที่ HR แนบไม่รู้ว่าเรื่องไหน จึงไม่ติดป้าย · หมวดเอกสารบุคคลไม่ติดป้าย (แต่ละฉบับคนละเรื่อง)
+  const seen = new Set(), key = x => x.cat === "pvd" && x.kind === "form" ? x.title : x.cat;
+  for (const x of [...forms, ...hr].sort((a, b) => String(dateOf(b)).localeCompare(String(dateOf(a))))) {
+    x.ver = ANNUAL.has(x.cat) && !(x.cat === "pvd" && x.kind === "hr") ? (seen.has(key(x)) ? "old" : "new") : null; seen.add(key(x)); }
+  hr.sort((a, b) => String(dateOf(b)).localeCompare(String(dateOf(a))));
   $("#efMain").innerHTML = `<div class="ef-head card">
       <button class="ef-back" id="efBack" title="กลับรายชื่อ">‹</button>
       <div class="ef-av">${esc(ini(e.name))}</div>
       <div class="t"><b>${esc(e.name)}</b><span>${esc(e.code)} · ${esc(e.position || "")}${e.dept ? ` · ${esc(e.dept)}` : ""}</span></div>
       <div class="ef-tot"><b>${d.items.length}</b><span>ไฟล์ทั้งแฟ้ม</span></div></div>
-    <div class="ef-cats">${CATS.map(x => `<button class="ef-cat ${x.c} ${x.k === S.cat ? "on" : ""}" data-k="${x.k}">
-        <span class="ef-ic">${svg(x.ic)}</span><span class="t"><b>${esc(x.t)}</b><span>${count(x.k)} ไฟล์${d.missing.some(m => m.cat === x.k) ? ` · <em>ค้าง PDF</em>` : ""}</span></span></button>`).join("")}</div>
+    ${GROUPS.map(([g, gt]) => { const cs = visible(d.cats).filter(x => grp(x) === g); return cs.length ? `<div class="ef-gl">${gt}</div>
+      <div class="ef-cats" style="grid-template-columns:repeat(${Math.max(cs.length, 2)},minmax(0,1fr))">${cs.map(x => `<button class="ef-cat ${x.c} ${x.k === S.cat ? "on" : ""}" data-k="${x.k}">
+        <span class="ef-ic">${svg(x.ic)}</span><span class="t"><b>${esc(x.t)}</b><span>${count(x.k)} ไฟล์${d.missing.some(m => m.cat === x.k) ? ` · <em>ค้าง PDF</em>` : ""}</span></span></button>`).join("")}</div>` : ""; }).join("")}
     <div class="card ef-body ${c.c}">
       <div class="ef-bh"><div><b>${esc(c.t)}</b><span>${esc(c.s)}</span></div>
         ${w ? `<button class="btn btn-s" id="efUp">${svg(I.up)} แนบไฟล์เข้าหมวดนี้</button>` : ""}</div>
@@ -125,9 +147,9 @@ function drawEmp() {
           ${w ? `<button class="btn btn-sm btn-p" data-file="${esc(m.src)}">เก็บ PDF</button>` : ""}</div>`).join("")}
       ${forms.length ? group("แบบฟอร์มที่รับเรื่องแล้ว", forms) : ""}
       ${emp.length ? group(`หลักฐานที่พนักงานแนบ (${emp.length})`, emp) : ""}
-      ${hr.length ? group("HR แนบเพิ่ม", hr) : ""}
+      ${hr.length ? group(ANNUAL.has(S.cat) ? "HR แนบเพิ่ม" : `เอกสาร ${hr.length} ฉบับ · เรียงตามวันที่เอกสาร`, hr) : ""}
       ${!its.length && !miss.length ? `<div class="ef-none">${svg(c.ic)}<b>ยังไม่มีเอกสารในหมวดนี้</b>
-        <span>${S.cat === "aia" ? "สแกนใบ AIA ที่พนักงานส่งแล้วกด “แนบไฟล์เข้าหมวดนี้”" : "PDF จะเข้ามาเองเมื่อ HR กดรับเรื่อง · ถ้าพนักงานใช้เอกสารเดิม แนบไฟล์เดิมเข้าหมวดนี้ได้"}</span></div>` : ""}
+        <span>${S.cat === "aia" ? "สแกนใบ AIA ที่พนักงานส่งแล้วกด “แนบไฟล์เข้าหมวดนี้”" : ANNUAL.has(S.cat) ? "PDF จะเข้ามาเองเมื่อ HR กดรับเรื่อง · ถ้าพนักงานใช้เอกสารเดิม แนบไฟล์เดิมเข้าหมวดนี้ได้" : "สแกนเอกสารแล้วกด “แนบไฟล์เข้าหมวดนี้” · ใส่วันที่เอกสารเพื่อเรียงตามลำดับเหตุการณ์"}</span></div>` : ""}
     </div>`;
   $("#efBack").onclick = () => { S.emp = null; history.replaceState(null, "", "#/folders"); $(".ef-wrap").classList.remove("has-emp"); $("#efMain").innerHTML = emptyMain(); drawRows(); };
   document.querySelectorAll(".ef-cat").forEach(b => b.onclick = () => { S.cat = b.dataset.k; drawEmp(); });
@@ -148,12 +170,12 @@ function fileCard(x) {
   const pdf = /pdf/.test(x.ctype || ""), img = /^image\//.test(x.ctype || "");
   const sub = x.kind === "emp" ? (LY[x.item]?.label || x.item || "") : x.note || "";
   const ST = { accepted: "รับเรื่องแล้ว", "accepted+sign": "รับเรื่อง · HR ลงนามแล้ว", approved: "กรรมการอนุมัติแล้ว" };
-  const ver = x.kind === "form" ? (x.latest ? `<em class="bd ef-new">ฉบับล่าสุด</em>` : `<em class="bd n">ฉบับเดิม</em>`) : "";
-  const who = x.kind === "form" ? `<span class="ef-tags">${ver}<em class="bd g">${esc(ST[x.state] || "จากฟอร์มออนไลน์")}</em></span>` : x.kind === "emp" ? `<em class="bd n">พนักงานแนบ</em>` : `<em class="bd p">HR แนบ · ${esc(x.by || "")}</em>`;
-  return `<div class="ef-file ${x.kind === "form" && !x.latest ? "old" : ""}">
+  const ver = x.ver === "new" ? `<em class="bd ef-new">ฉบับล่าสุด</em>` : x.ver === "old" ? `<em class="bd n">ฉบับเดิม</em>` : "";
+  const who = `<span class="ef-tags">${ver}${x.kind === "form" ? `<em class="bd g">${esc(ST[x.state] || "จากฟอร์มออนไลน์")}</em>` : x.kind === "emp" ? `<em class="bd n">พนักงานแนบ</em>` : `<em class="bd p">HR แนบ · ${esc(x.by || "")}</em>`}</span>`;
+  return `<div class="ef-file ${x.ver === "old" ? "old" : ""}">
     <a class="ef-th ${pdf ? "pdf" : img ? "img" : ""}" href="${esc(x.url)}" target="_blank" rel="noopener" ${img ? `style="background-image:url('${esc(x.url)}')"` : ""}>${img ? "" : `<span>${pdf ? "PDF" : "FILE"}</span>`}</a>
     <div class="t"><b title="${esc(x.title)}">${esc(x.title)}</b>${sub ? `<span class="s">${esc(sub)}</span>` : ""}
-      <span class="m">${thDate(x.at)}${x.kind === "emp" && x.src ? ` · แนบกับคำขอ #${esc(String(x.src).slice(3))}` : ""}${x.cycle ? ` · รอบ ${x.cycle}` : ""}${x.size ? ` · ${kb(x.size)}` : ""}</span>${who}</div>
+      <span class="m">${x.doc_date ? `ลงวันที่ ${thDate(x.doc_date + "T00:00:00+07:00")} · แนบ ` : ""}${thDate(x.at)}${x.kind === "emp" && x.src ? ` · แนบกับคำขอ #${esc(String(x.src).slice(3))}` : ""}${x.cycle ? ` · รอบ ${x.cycle}` : ""}${x.size ? ` · ${kb(x.size)}` : ""}</span>${who}</div>
     <div class="ef-act"><a class="btn btn-sm" href="${esc(x.url)}" target="_blank" rel="noopener" title="เปิด">${svg(I.open)}</a>
       ${x.kind === "hr" && S.d.can_write ? `<button class="btn btn-sm" data-del="${x.id}" title="ลบ">${svg(I.del)}</button>` : ""}</div></div>`;
 }
@@ -171,9 +193,11 @@ function uploadDialog() {
       <div class="sp-sub">${esc(S.d.emp.name)} (${esc(S.d.emp.code)}) · PDF / JPG / PNG ไม่เกิน 20 MB ต่อไฟล์ เลือกได้หลายไฟล์</div>
       <label class="dz" id="efDz">${svg(I.up)}<b>ลากไฟล์มาวาง หรือคลิกเพื่อเลือก</b><span id="efDzT">ยังไม่ได้เลือกไฟล์</span>
         <input type="file" id="efF" accept="application/pdf,image/jpeg,image/png" multiple hidden></label>
-      <label class="fld"><span>ชื่อเอกสาร (เว้นว่าง = ชื่อไฟล์)</span><input class="in" id="efT" placeholder="${S.cat === "aia" ? "เช่น ใบเปลี่ยนผู้รับผลประโยชน์ AIA" : "เช่น ใช้เอกสารฉบับเดิม (ปี 2568)"}"></label>
-      <div class="grid2"><label class="fld"><span>รอบปี</span><select class="in" id="efC">${[cyc, cyc - 1, cyc - 2].map(y => `<option value="${y}">${y}</option>`).join("")}<option value="">ไม่ระบุ</option></select></label>
-        <label class="fld"><span>หมายเหตุ</span><input class="in" id="efN" placeholder="ไม่บังคับ"></label></div>
+      <label class="fld"><span>ชื่อเอกสาร (เว้นว่าง = ชื่อไฟล์)</span><input class="in" id="efT" placeholder="${esc(c.ph || (S.cat === "aia" ? "เช่น ใบเปลี่ยนผู้รับผลประโยชน์ AIA" : "เช่น ใช้เอกสารฉบับเดิม (ปี 2568)"))}"></label>
+      <div class="grid2"><label class="fld"><span>วันที่เอกสาร</span><input class="in" type="date" id="efD" value="${new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10)}"></label>
+        ${ANNUAL.has(S.cat) ? `<label class="fld"><span>รอบปี</span><select class="in" id="efC">${[cyc, cyc - 1, cyc - 2].map(y => `<option value="${y}">${y}</option>`).join("")}<option value="">ไม่ระบุ</option></select></label>` : ""}</div>
+      <label class="fld"><span>หมายเหตุ</span><input class="in" id="efN" placeholder="ไม่บังคับ"></label>
+      ${ANNUAL.has(S.cat) ? `<div class="hint" style="font-size:12px;color:var(--ink3)">ไฟล์ที่วันที่เอกสารใหม่สุดในหมวดนี้จะขึ้นป้าย “ฉบับล่าสุด”</div>` : ""}
     </div>
     <div class="mo-f"><button class="btn" data-x>ยกเลิก</button><button class="btn btn-p" id="efGo">แนบเข้าแฟ้ม</button></div></div>`;
   let files = [];
@@ -195,7 +219,7 @@ function uploadDialog() {
         const data = await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(",")[1]); r.onerror = rej; r.readAsDataURL(f); });
         const title = $("#efT").value.trim();
         await rpc("af_folder_upload", { p_emp_code: S.d.emp.code, p_cat: S.cat, p_name: f.name, p_type: f.type, p_data: data,
-          p_title: title ? (files.length > 1 ? `${title} (${i + 1})` : title) : null, p_note: $("#efN").value.trim() || null, p_cycle: $("#efC").value || null });
+          p_title: title ? (files.length > 1 ? `${title} (${i + 1})` : title) : null, p_note: $("#efN").value.trim() || null, p_cycle: $("#efC")?.value || null, p_doc_date: $("#efD").value || null });
       }
       T(`แนบ ${files.length} ไฟล์เข้าแฟ้มแล้ว`, "ok"); close(); await refresh();
     } catch (e) { b.disabled = false; b.textContent = "แนบเข้าแฟ้ม"; T(`แนบไม่สำเร็จ: ${e.message}`, "err"); }

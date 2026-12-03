@@ -59,7 +59,7 @@ _DDL = {
     "af_folder": """id BIGINT IDENTITY(1,1) NOT NULL PRIMARY KEY, emp_code NVARCHAR(40) NOT NULL, cat NVARCHAR(10) NOT NULL,
         kind NVARCHAR(10) NOT NULL, src NVARCHAR(40) NULL, state NVARCHAR(40) NULL, title NVARCHAR(300) NULL, note NVARCHAR(500) NULL,
         cycle INT NULL, name NVARCHAR(300) NULL, path NVARCHAR(400) NOT NULL, ctype NVARCHAR(100) NULL, size INT NULL,
-        by_name NVARCHAR(200) NULL, at DATETIMEOFFSET NOT NULL""",
+        by_name NVARCHAR(200) NULL, at DATETIMEOFFSET NOT NULL, doc_date DATE NULL""",
     "af_log": """id BIGINT IDENTITY(1,1) NOT NULL PRIMARY KEY, at DATETIMEOFFSET NOT NULL, by_name NVARCHAR(200) NULL,
         emp_code NVARCHAR(40) NULL, action NVARCHAR(40) NOT NULL, detail NVARCHAR(2000) NULL""",
 }
@@ -105,6 +105,7 @@ def ensure(r):
                     ("ix_af_files_emp", "CREATE INDEX ix_af_files_emp ON dbo.af_files (emp_code, cycle)"),
                     ("ix_af_folder_emp", "CREATE INDEX ix_af_folder_emp ON dbo.af_folder (emp_code, cat)")):
         r.cur.execute(f"IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = '{ix}') {sql}")
+    r.cur.execute("IF COL_LENGTH('dbo.af_folder', 'doc_date') IS NULL ALTER TABLE dbo.af_folder ADD doc_date DATE NULL")
     for key, cat, label, desc, grant in PERMS:
         if r.val("SELECT COUNT(*) FROM dbo.permissions WHERE [key] = ?", key):
             # ชื่อเดิม "People Connect" → "HR Self-Service" (user 2026-12-02) — แก้ชื่อสิทธิ์ที่สร้างไปแล้วให้ตรง
@@ -824,7 +825,9 @@ def af_log_list(r, p_limit=300):
 
 # ---------------------------------------------------------------- แฟ้มพนักงาน (หน้า /docs #/folders · user 2026-12-03)
 # ฟอร์มที่ HR รับเรื่องแล้ว → PDF (สร้างในเบราว์เซอร์ของ HR ด้วย js/annual-folder.js แล้วส่งมาเก็บ) แยก 4 หมวดต่อพนักงาน
-FOLDER_CATS = ("pvd", "benef", "tax", "aia")
+FOLDER_CATS = ("pvd", "benef", "tax", "aia", "memo", "warn", "paf", "other")    # 4 หลัง = เอกสารบุคคล HR แนบเอง (user 2026-12-03)
+# หมวดลับ: หนังสือเตือน = วินัย (สิทธิ์เดียวกับสารบรรณหมวดวินัย) · PAF มีเงินเดือน → ต้องเห็นเงินเดือน
+FOLDER_PERM = {"warn": "doc.cat.discipline", "paf": "field.salary.read"}
 AF_CAT = {"benef_co": "benef", "ly01": "tax"}
 FUND_FILED = ("accepted", "received", "approved", "sent")      # สถานะคำขอ PVD ที่ถือว่า HR รับเรื่องแล้ว
 FOLDER_TYPES = {"application/pdf": "pdf", "image/jpeg": "jpg", "image/png": "png"}
@@ -838,6 +841,15 @@ def _fview(r):
 def _fwrite(r):
     if not (r.has_perm("data.annual.write") or r.has_perm("data.fundforms.write")):
         raise E("ไม่มีสิทธิ์แนบไฟล์ในแฟ้มพนักงาน")
+
+
+def _cats(r):
+    return [c for c in FOLDER_CATS if c not in FOLDER_PERM or r.has_perm(FOLDER_PERM[c])]
+
+
+def _cat_ok(r, cat):
+    if cat not in _cats(r):
+        raise E("ไม่มีสิทธิ์หมวดนี้")
 
 
 def _sources(r, code=None):
@@ -874,7 +886,10 @@ def af_folders(r):
     _fview(r)
     ensure(r)
     cnt = {}
+    ok = set(_cats(r))
     for x in r.rows(None, "SELECT emp_code, cat, COUNT(*) n, MAX(at) last FROM dbo.af_folder GROUP BY emp_code, cat"):
+        if x["cat"] not in ok:
+            continue
         c = cnt.setdefault(x["emp_code"].strip().upper(), {"n": {}, "last": None})
         c["n"][x["cat"]] = x["n"]
         c["last"] = max(filter(None, [c["last"], str(x["last"])]))
@@ -894,7 +909,7 @@ def af_folders(r):
         out.append({"code": code, "name": _name(e), "dept": e.get("department") or "", "position": e.get("position") or "",
                     "active": e.get("status") == "Active", "n": c["n"], "last": c["last"], "missing": miss.get(code, 0)})
     return {"people": out, "can_write": r.has_perm("data.annual.write") or r.has_perm("data.fundforms.write"),
-            "missing_total": sum(miss.values())}
+            "missing_total": sum(miss.values()), "cats": sorted(ok, key=FOLDER_CATS.index)}
 
 
 @fn
@@ -912,9 +927,11 @@ def af_folder_get(r, p_emp_code):
     import storage
     code = _s(p_emp_code, 40).upper()
     e = _emp_any(r, code) or {}
-    items = []
+    items, ok = [], set(_cats(r))
     for x in r.rows(None, "SELECT * FROM dbo.af_folder WHERE emp_code = ? ORDER BY at DESC, id DESC", code):
-        items.append({"id": x["id"], "cat": x["cat"], "kind": x["kind"], "src": x.get("src"), "state": x.get("state"),
+        if x["cat"] not in ok:
+            continue
+        items.append({"doc_date": str(x["doc_date"])[:10] if x.get("doc_date") else None,"id": x["id"], "cat": x["cat"], "kind": x["kind"], "src": x.get("src"), "state": x.get("state"),
                       "title": x.get("title") or x.get("name"), "note": x.get("note"), "cycle": x.get("cycle"), "name": x.get("name"),
                       "ctype": x.get("ctype"), "size": x.get("size"), "by": x.get("by_name"), "at": str(x["at"]),
                       "url": storage.sign_url(r.cur, BUCKET, x["path"], 3600)})
@@ -927,7 +944,7 @@ def af_folder_get(r, p_emp_code):
     _log(r, code, "folder_view", "เปิดแฟ้มพนักงาน", _me(r))
     return {"emp": {"code": code, "name": _name(e) if e else code, "dept": _dept(e) if e else "", "position": e.get("position") if e else "",
                     "join": str(e["join_date"])[:10] if e.get("join_date") else None},
-            "items": items, "missing": _missing(r, code), "cycle": settings(r)["cycle"],
+            "items": items, "missing": _missing(r, code), "cycle": settings(r)["cycle"], "cats": sorted(ok, key=FOLDER_CATS.index),
             "can_write": r.has_perm("data.annual.write") or r.has_perm("data.fundforms.write")}
 
 
@@ -1015,7 +1032,7 @@ def af_folder_put_form(r, p_src, p_data):
 
 
 @fn
-def af_folder_upload(r, p_emp_code, p_cat, p_name, p_type, p_data, p_title=None, p_note=None, p_cycle=None):
+def af_folder_upload(r, p_emp_code, p_cat, p_name, p_type, p_data, p_title=None, p_note=None, p_cycle=None, p_doc_date=None):
     """HR แนบไฟล์เข้าแฟ้มเอง (เช่น ใบ AIA ที่สแกน / พนักงานใช้เอกสารเดิม)"""
     _fwrite(r)
     ensure(r)
@@ -1024,6 +1041,10 @@ def af_folder_upload(r, p_emp_code, p_cat, p_name, p_type, p_data, p_title=None,
         raise E("ไม่พบพนักงาน")
     if p_cat not in FOLDER_CATS:
         raise E("หมวดไม่ถูกต้อง")
+    _cat_ok(r, p_cat)
+    dd = _s(p_doc_date, 10) or None
+    if dd and not re.fullmatch(r"\d{4}-\d\d-\d\d", dd):
+        raise E("วันที่เอกสารไม่ถูกต้อง")
     ctype = (p_type or "").lower()
     if ctype not in FOLDER_TYPES:
         raise E("แนบได้เฉพาะ PDF, JPG, PNG")
@@ -1031,6 +1052,8 @@ def af_folder_upload(r, p_emp_code, p_cat, p_name, p_type, p_data, p_title=None,
     name = _s(p_name, 300) or f"file.{FOLDER_TYPES[ctype]}"
     cyc = int(p_cycle) if str(p_cycle or "").isdigit() and 2560 <= int(p_cycle) <= 2600 else None
     fid = _put_file(r, code, p_cat, "hr", data, ctype, name, _s(p_title, 300) or name, _s(p_note, 500) or None, cycle=cyc)
+    if dd:
+        r.cur.execute("UPDATE dbo.af_folder SET doc_date = ? WHERE id = ?", dd, fid)
     _log(r, code, "folder_upload", f"แนบ {p_cat}: {name}", _me(r))
     return {"id": fid}
 
@@ -1045,6 +1068,7 @@ def af_folder_del(r, p_id):
     x = x[0]
     if x["kind"] != "hr":
         raise E("PDF ฟอร์มที่รับเรื่องแล้วลบไม่ได้")
+    _cat_ok(r, x["cat"])
     import storage
     storage.remove(BUCKET, x["path"])
     r.cur.execute("DELETE FROM dbo.af_folder WHERE id = ?", p_id)
