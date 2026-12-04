@@ -1,3 +1,4 @@
+import { trimSigs } from "./sig-trim.js";
 // ============================================================================
 // พิมพ์แบบฟอร์มกองทุนจากข้อมูลที่พนักงานกรอก — หน้าตาตามฟอร์มกระดาษเดิม
 //   pvd → AKR-OHR-FM-020 Rev.01 (กองทุนสำรองเลี้ยงชีพ เค มาสเตอร์ พูล ฟันด์)
@@ -218,7 +219,7 @@ p{margin:0}.ind{padding-left:10mm}.ind2{padding-left:14mm}.mt{margin-top:6px}.r{
 .sg{display:inline-grid;align-items:end;justify-content:start;column-gap:1.5mm;row-gap:2px}
 .sg-b{display:inline-block;width:90%;border-bottom:1px dotted #000;height:1em}
 .sg-l{border-bottom:1px dotted #000;height:7mm;position:relative;text-align:center;line-height:7mm}
-.sg-l img{position:absolute;left:50%;bottom:-1mm;transform:translateX(-50%);height:12mm;max-width:100%;object-fit:contain}
+.sg-l img{position:absolute;left:50%;bottom:-1mm;transform:translateX(-50%);height:12mm;max-width:100%;object-fit:contain;object-position:50% 100%}
 .sg-d{color:#0b2e8a;font-weight:600}
 .sg-n{text-align:center}
 .foot{position:absolute;left:18mm;right:18mm;bottom:10mm;display:flex;justify-content:space-between;font-size:10.5px;color:#444}
@@ -255,6 +256,7 @@ export function printSubmission(sub, opts = {}) {
     const imgs = [...w.document.images].filter(i => !i.complete)
       .map(i => new Promise(r => { i.onload = i.onerror = r; }));
     try { await Promise.all([w.document.fonts?.ready, ...imgs]); } catch (_) { /* พิมพ์ต่อได้แม้ฟอนต์ไม่มา */ }
+    await trimSigs(w.document);                       // ลายเซ็นเล็ก/ลอย → ตัดเหลือแค่หมึก (user 2026-12-04)
     w.focus(); w.print();
   }, 400);
 }

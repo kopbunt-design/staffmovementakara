@@ -7,6 +7,7 @@
 import { supabase } from "./supabase-config.js";
 import { fm028, ly01, docHTML } from "../connect/doc.js";
 import { submissionHTML } from "./fund-print.js";
+import { trimSigs } from "./sig-trim.js";
 
 const LIBS = ["https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js",
   "https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"];
@@ -29,6 +30,7 @@ export async function htmlToPdf(fullHtml) {
     if (!w.html2canvas || !w.jspdf) throw new Error("โหลดตัวทำ PDF ไม่ได้ (ตรวจอินเทอร์เน็ต)");
     const imgs = [...d.images].filter(i => !i.complete).map(i => new Promise(r => { i.onload = i.onerror = r; }));
     try { await Promise.race([Promise.all([d.fonts?.ready, ...imgs]), wait(8000)]); } catch { /* ทำต่อ */ }
+    await trimSigs(d);
     await wait(200);
     const pages = [...d.querySelectorAll(".page")];
     if (!pages.length) throw new Error("ไม่พบหน้าเอกสาร");
