@@ -59,7 +59,7 @@ _DDL = {
     "af_folder": """id BIGINT IDENTITY(1,1) NOT NULL PRIMARY KEY, emp_code NVARCHAR(40) NOT NULL, cat NVARCHAR(10) NOT NULL,
         kind NVARCHAR(10) NOT NULL, src NVARCHAR(40) NULL, state NVARCHAR(40) NULL, title NVARCHAR(300) NULL, note NVARCHAR(500) NULL,
         cycle INT NULL, name NVARCHAR(300) NULL, path NVARCHAR(400) NOT NULL, ctype NVARCHAR(100) NULL, size INT NULL,
-        by_name NVARCHAR(200) NULL, at DATETIMEOFFSET NOT NULL, doc_date DATE NULL""",
+        by_name NVARCHAR(200) NULL, at DATETIMEOFFSET NOT NULL, doc_date DATE NULL, ver INT NULL""",
     "af_log": """id BIGINT IDENTITY(1,1) NOT NULL PRIMARY KEY, at DATETIMEOFFSET NOT NULL, by_name NVARCHAR(200) NULL,
         emp_code NVARCHAR(40) NULL, action NVARCHAR(40) NOT NULL, detail NVARCHAR(2000) NULL""",
 }
@@ -106,6 +106,7 @@ def ensure(r):
                     ("ix_af_folder_emp", "CREATE INDEX ix_af_folder_emp ON dbo.af_folder (emp_code, cat)")):
         r.cur.execute(f"IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = '{ix}') {sql}")
     r.cur.execute("IF COL_LENGTH('dbo.af_folder', 'doc_date') IS NULL ALTER TABLE dbo.af_folder ADD doc_date DATE NULL")
+    r.cur.execute("IF COL_LENGTH('dbo.af_folder', 'ver') IS NULL ALTER TABLE dbo.af_folder ADD ver INT NULL")
     # PVD: เก็บเฉพาะฉบับที่กรรมการลงนามแล้ว (user 2026-12-03) — ลบ PDF ที่เก็บไว้ตอนรับเรื่อง (ก่อนกติกานี้)
     old = r.rows(None, "SELECT id, path FROM dbo.af_folder WHERE kind = N'form' AND src LIKE N'fund:%' AND state <> N'approved'")
     if old:
@@ -839,6 +840,9 @@ AF_CAT = {"benef_co": "benef", "ly01": "tax"}
 FUND_FILED = ("approved", "sent")      # PVD เข้าแฟ้มเฉพาะฉบับสมบูรณ์ที่กรรมการลงนามแล้ว (user 2026-12-03)
 FUND_WAIT = ("accepted", "received", "pending_approval")   # รับเรื่องแล้วแต่ยังไม่สมบูรณ์ → แสดงว่ารอกรรมการ ไม่ทำ PDF
 FOLDER_TYPES = {"application/pdf": "pdf", "image/jpeg": "jpg", "image/png": "png"}
+# รุ่นของการวาด PDF — เพิ่มเลขเมื่อหน้าตาฟอร์มเปลี่ยน แล้ว PDF รุ่นเก่าจะขึ้น "ค้าง" ให้กดทำใหม่ (ทับฉบับเดิม ไม่เพิ่มไฟล์)
+# 2 = ตัดลายเซ็นให้เหลือแค่หมึก (user 2026-12-04)
+RENDER_V = 2
 
 
 def _fview(r):
@@ -898,7 +902,7 @@ def _waiting(r, code):
 def _missing(r, code=None):
     """ฟอร์มที่รับเรื่องแล้วแต่ยังไม่มี PDF ในแฟ้ม หรือ PDF ที่เก็บไว้เป็นสถานะเก่า (เช่น เก็บตอนรับเรื่อง แล้วกรรมการอนุมัติภายหลัง)"""
     w, a = ("AND emp_code = ?", [code]) if code else ("", [])
-    have = {(x["src"], x["state"]) for x in r.rows(None, f"SELECT src, state FROM dbo.af_folder WHERE kind = N'form' {w}", *a)}
+    have = {(x["src"], x["state"]) for x in r.rows(None, f"SELECT src, state FROM dbo.af_folder WHERE kind = N'form' AND ISNULL(ver, 1) >= ? {w}", RENDER_V, *a)}
     return [x for x in _sources(r, code) if (x["src"], x["state"]) not in have]
 
 
@@ -1049,6 +1053,7 @@ def af_folder_put_form(r, p_src, p_data):
         r.cur.execute("DELETE FROM dbo.af_folder WHERE id = ?", old["id"])
     fid = _put_file(r, cur["emp_code"], cur["cat"], "form", data, "application/pdf", f"{cur['title']}.pdf", cur["title"],
                     src=src, state=cur["state"], cycle=cur.get("cycle"))
+    r.cur.execute("UPDATE dbo.af_folder SET ver = ? WHERE id = ?", RENDER_V, fid)
     _log(r, cur["emp_code"], "folder_form", f"เก็บ PDF {src} ({cur['state']}) เข้าแฟ้ม", _me(r))
     return {"id": fid}
 

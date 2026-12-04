@@ -143,7 +143,7 @@ function drawEmp() {
       <div class="ef-bh"><div><b>${esc(c.t)}</b><span>${esc(c.s)}</span></div>
         ${w ? `<button class="btn btn-s" id="efUp">${svg(I.up)} แนบไฟล์เข้าหมวดนี้</button>` : ""}</div>
       ${miss.map(m => `<div class="ef-pend"><span class="ef-ic sm">${svg(I.spark)}</span><div class="t"><b>${esc(m.title)}</b>
-          <span>รับเรื่องแล้ว${m.state === "approved" ? " · กรรมการอนุมัติแล้ว" : ""} — ยังไม่มี PDF ฉบับล่าสุดในแฟ้ม</span></div>
+          <span>รับเรื่องแล้ว${m.state === "approved" ? " · กรรมการอนุมัติแล้ว" : ""} — ยังไม่มี PDF หรือ PDF เป็นรูปแบบเก่า (กดแล้วทำใหม่ทับฉบับเดิม)</span></div>
           ${w ? `<button class="btn btn-sm btn-p" data-file="${esc(m.src)}">เก็บ PDF</button>` : ""}</div>`).join("")}
       ${(d.waiting || []).filter(x => x.cat === S.cat).map(x => `<div class="ef-pend ef-wait"><span class="ef-ic sm">${svg('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>')}</span><div class="t"><b>คำขอ #${x.id} · ${esc(x.title)}</b>
           <span>${esc(x.status)} — PDF ฉบับสมบูรณ์จะเข้าแฟ้มเองเมื่อกรรมการลงนาม</span></div></div>`).join("")}
