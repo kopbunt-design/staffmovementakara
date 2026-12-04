@@ -28,8 +28,22 @@ export function trimSig(url) {
   });
 }
 
+const K = 1.4;   // กว้าง:สูง ที่ยังสูงเต็มช่องได้ — เกินนี้ย่อความสูงให้พื้นที่หมึกเท่ากัน
+const ratio = url => new Promise(res => { const im = new Image(); im.onload = () => res(im.naturalWidth / Math.max(1, im.naturalHeight)); im.onerror = () => res(0); im.src = url; });
+
 // ตัดทุกรูปลายเซ็น (data URL) ในเอกสาร — เรียกก่อนพิมพ์/ก่อนทำ PDF
+// ขนาดให้ "หนักเท่ากัน" ไม่ว่าเซ็นใหญ่/เล็ก/สั้น/ยาว (user 2026-12-04): ลายเซ็นบนเส้น (.sg-l) ใช้พื้นที่ประมาณเท่ากัน —
+// สูงเต็มช่องเมื่อกว้าง:สูง ≤ K · ยาวกว่านั้นเตี้ยลงตาม √ (ลายเซ็นสั้นอ้วนไม่ดูใหญ่กว่าลายเซ็นยาว) · ยาวมากกว้างได้เกือบเต็มเส้น
 export async function trimSigs(doc) {
   const imgs = [...doc.querySelectorAll('img[src^="data:image/"]')];
-  await Promise.all(imgs.map(async i => { const u = await trimSig(i.getAttribute("src")); if (u !== i.getAttribute("src")) i.setAttribute("src", u); }));
+  await Promise.all(imgs.map(async i => {
+    const src = i.getAttribute("src"), u = await trimSig(src);
+    if (u !== src) i.setAttribute("src", u);
+    if (!i.closest(".sg-l") || i.style.height) return;          // ลายเซ็นที่กำหนดความสูงเองแล้ว (พยาน PVD) ไม่ยุ่ง
+    const r = await ratio(u), H = parseFloat((doc.defaultView || window).getComputedStyle(i).height), W = i.closest(".sg-l").clientWidth;
+    if (!(r > 0 && H > 0 && W > 0)) return;
+    let h = H * 0.9 * (r > K ? Math.pow(K / r, 0.3) : 1), w = h * r;   // สั้น-อ้วนเตี้ยลง ยาวไม่หดเกินไป (ระหว่าง "สูงเท่ากัน" กับ "พื้นที่เท่ากัน")
+    if (w > W * 0.96) { w = W * 0.96; h = w / r; }                   // ยาวมาก → เต็มเส้นพอดี
+    Object.assign(i.style, { width: `${w.toFixed(1)}px`, height: `${h.toFixed(1)}px`, maxWidth: "none" });
+  }));
 }
