@@ -139,6 +139,8 @@ function openForm(f) {
   start(f);
 }
 function start(f) {
+  // กลับมาเปิดฟอร์มเดิมที่ยังไม่ได้ส่ง → ใช้ที่กรอก/แก้ไว้ ไม่โหลดค่าเดิมทับ (user 2026-12-04: ลบ "เขาดิน" ออกแล้วกลับไปหน้าแรก เปิดใหม่ค่าเด้งกลับ)
+  if (S.d[f]) return go(f);
   const s = latest(f), p = s?.payload || {};
   const bens = (p.beneficiaries || []).map(b => ({ name: b.name || "", ...relIn(b.relation), percent: b.percent != null ? String(b.percent) : "" }));
   const nb = () => [{ name: "", relation: "", other: "", percent: "" }];
