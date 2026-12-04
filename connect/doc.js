@@ -128,7 +128,7 @@ body{font-family:'Sarabun',sans-serif;color:#000;background:#e9e9e9}
 .sigs{display:flex;justify-content:space-between;gap:4mm;margin-top:14mm}.sigs.one{justify-content:center;margin-top:5mm}
 .sg{display:grid;row-gap:2px}.sg-r{display:grid;grid-template-columns:10mm 44mm 30mm;font-size:12.5px;column-gap:2mm;align-items:end;white-space:nowrap}
 .sg-l{border-bottom:1px dotted #000;height:9mm;position:relative;text-align:center;line-height:9mm}
-.sg-l img{position:absolute;left:50%;bottom:-1mm;transform:translateX(-50%);height:14mm;max-width:100%;object-fit:contain;object-position:50% 100%}
+.sg-l img{position:absolute;left:50%;bottom:0;transform:translateX(-50%);height:9.5mm;max-width:72%;object-fit:contain;object-position:50% 100%}
 .sg-d{color:#0b2e8a;font-weight:600}.sg-n{text-align:center}
 .foot{position:absolute;left:18mm;right:18mm;bottom:9mm;display:flex;justify-content:space-between;font-size:10.5px;color:#333}
 .ref{position:absolute;left:18mm;bottom:4.5mm;font-size:8.5px;color:#888}
