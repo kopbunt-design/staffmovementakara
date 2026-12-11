@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Akara Work · งานทีม</title>
+<link rel="icon" href="/assets/logo.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/fund/fx.css?v=4">
+<link rel="stylesheet" href="/work/wk.css?v=1">
+</head>
+<body>
+<!--
+  Akara Work — ติดตามงานทีม Com&Ben (/work) · user 2026-12-11 "ติดตามงาน + ป้องกันงานเราหลุด"
+  ดีไซน์ตระกูล Akara Fund (/fund/fx.css + wk.css) · ข้อมูล azure-app/work.py · กติกา js/work-calc.js (มีเทส)
+  ห้าม import js/app.js (จะบูตระบบ HR ซ้อนเข้ามา)
+-->
+<div class="fx-shell">
+  <aside class="fx-side">
+    <div class="fx-brand">
+      <div class="logo"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="17" rx="2.5"/><path d="M9 2.5h6v3H9z"/><path d="m8.5 12.5 2 2 4-4.5"/></svg></div>
+      <div><b>AKARA WORK</b><span>งานทีม Com&amp;Ben</span></div>
+    </div>
+    <nav class="fx-nav" id="fxNav">
+      <div class="grp">งาน</div>
+      <a href="#/my" data-r="my"><svg viewBox="0 0 24 24"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>งานของฉัน<em id="navMy"></em></a>
+      <a href="#/team" data-r="team"><svg viewBox="0 0 24 24"><path d="M16 20v-1.5a3.5 3.5 0 0 0-3.5-3.5h-5A3.5 3.5 0 0 0 4 18.5V20"/><circle cx="10" cy="8" r="3.5"/><path d="M20 20v-1.5a3.5 3.5 0 0 0-2.5-3.35M15.5 4.6a3.5 3.5 0 0 1 0 6.8"/></svg>งานทั้งทีม<em id="navTeam"></em></a>
+      <a href="#/cal" data-r="cal"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="17" rx="2.5"/><path d="M3 9h18M8 2v4M16 2v4"/></svg>ปฏิทิน</a>
+      <a href="#/projects" data-r="projects"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>โปรเจกต์</a>
+      <div class="grp">ตั้งค่า</div>
+      <a href="#/routines" data-r="routines"><svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></svg>งานประจำ</a>
+      <a href="#/settings" data-r="settings"><svg viewBox="0 0 24 24"><path d="M12 3v3M12 18v3M4.2 7.5l2.6 1.5M17.2 15l2.6 1.5M4.2 16.5l2.6-1.5M17.2 9l2.6-1.5"/><circle cx="12" cy="12" r="3.5"/></svg>งานที่ระบบเตือน</a>
+    </nav>
+    <div class="fx-foot">
+      <a class="fx-back" href="/"><svg viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg>กลับไประบบ HR</a>
+      <div class="fx-user" id="fxUser"></div>
+    </div>
+  </aside>
+  <main class="fx-main" id="fxMain"><div class="fx-loading">กำลังโหลด…</div></main>
+</div>
+<div id="fxDrawer"></div>
+<div class="toasts" id="fxToasts"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script type="module" src="/work/wk.js?v=1"></script>
+</body>
+</html>

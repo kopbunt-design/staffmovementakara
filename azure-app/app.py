@@ -90,6 +90,14 @@ def dms_tables():
             cn.commit()
     except Exception:
         pass
+    try:                                              # Akara Work (work.py) — ตาราง + สิทธิ์ page.work
+        import work
+        import rpc
+        with closing(db.connect(None, bypass=True)) as cn:
+            work.ensure(rpc.R(cn, None))
+            cn.commit()
+    except Exception:
+        pass
 
 
 _ONCE = []
@@ -715,7 +723,7 @@ async def spa_fallback(request: Request, exc):
     path = request.url.path
     if path.startswith("/api/"):
         return JSONResponse({"detail": getattr(exc, "detail", "not found")}, 404)
-    for sub in ("expense", "uniform", "contract", "sub", "docs", "fund", "tax", "bonus", "canteen", "connect"):
+    for sub in ("expense", "uniform", "contract", "sub", "docs", "fund", "tax", "bonus", "canteen", "connect", "work"):
         if path == f"/{sub}" or path.startswith(f"/{sub}/"):
             return FileResponse(SITE_DIR / sub / "index.html")
     return FileResponse(SITE_DIR / "index.html")

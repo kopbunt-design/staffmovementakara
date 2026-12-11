@@ -1397,3 +1397,7 @@ PUBLIC |= canteen.PUBLIC
 import annual  # noqa: E402
 FUNCS.update(annual.FUNCS)
 PUBLIC |= annual.PUBLIC
+
+# ================================================================================ Akara Work · ติดตามงานทีม (work.py)
+import work  # noqa: E402
+FUNCS.update(work.FUNCS)

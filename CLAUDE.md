@@ -363,6 +363,29 @@ business refusals come back as `{blocked}` / `{expired}`, never errors, so guard
   `data.annual.write` ← data.fundforms.write; HR app `navigate("annual")` redirects), `connect/doc.js` (A4 FM-028 / ล.ย.01),
   `azure-app/annual.py` (tables `af_*`), tests `test/annual.test.js`.
 
+## Akara Work (`work/`) — team task tracker at `/work` (Com&Ben)
+
+User, 2026-12-11: track the Com&Ben team's work and stop things slipping ("ติดตามงาน + ป้องกันงานเราหลุด"); team = Kopbun (admin),
+Chalita (role hr), Gantida (role officer) — `page.work` seeded once to roles `hr` + `officer` (add more on User Management).
+Must NOT import `js/app.js`. HR app `navigate("work")` redirects; top-level menu item under หน้าหลัก.
+- Four kinds in one table `wk_tasks`: **adhoc** (quick add) · **routine** from `wk_templates` (weekly/monthly/quarterly/yearly, due day,
+  "appear N days before", checklist; one task per template+period, title gets " · ธ.ค. 2569"; a missed period stays open as overdue) ·
+  **project** (`wk_projects`, board todo/doing/waiting/done) · **auto** = created from live data by `_auto_sources` in `azure-app/work.py`
+  (probation day 119, contract_workers ending ≤45 d, PVD eligible-not-registered (one summary task), leavers needing 50 ทวิ within a month
+  (left ≤45 d ago, 🔒 salary), 50 ทวิ returned by signer, HR Self-Service / fund forms waiting, last month's diligence not saved, this month's
+  Payroll Register not saved from the 15th). Auto tasks close themselves when the data is fixed (`alive` key set); the team's edits to due/assignee
+  are never overwritten (only the title/count is refreshed). Default owner per source: page "งานที่ระบบเตือน" (`wk_settings` k=auto_owner).
+  Templates and auto tasks are generated on every `work_data` call under app lock `work_sync`.
+- Anti-slip rules: "waiting" requires who/what + follow-up date (server-enforced) → on that date it jumps to "ถึงวันตามต่อ"; a task still
+  waiting past its due date counts as overdue; open tasks untouched > 7 days show "ไม่ขยับ n วัน" (`STALE_DAYS`); unassigned tasks show to
+  everyone. Routine/auto tasks are cancelled, never deleted (deleting would regenerate them).
+- **Confidential** (user: Gantida must not see these; others per their ticked permissions): category salary → `field.salary.read`,
+  discipline → `doc.cat.discipline`, health → `doc.cat.health`; filtered server-side in every `work_*` function. Bell notifications
+  (`notifications`, link `/work/#/t/<id>`, shown only with `page.work` via `NOTIF_PERM`) omit the title of confidential tasks.
+- Files: `work/index.html` + `wk.js` + `wk.css` (on `/fund/fx.css`), `azure-app/work.py` (tables `wk_*`, history/comments `wk_log`),
+  `azure-app/work_core.py` (period/due rules, `python3 -I test/work_test.py`), `js/work-calc.js` (buckets/labels,
+  `osascript -l JavaScript test/work.test.js`). Optimistic lock: `ver`.
+
 ## Personnel Action Form (`js/paf.js`, page `paf`, under งานเอกสาร HR)
 
 Form AKR-OHR-FM-031 Rev. 00 (user, 2026-10-16), A4 in `js/paf-doc.js` (pure, tested by `test/paf.test.js`; shared with the approver page, so no `js/app.js` imports). Layout follows HR's scanned form, but the HR/GM signature boxes are replaced by an approval log (step, Bangkok time, action, who, remark + status banner) styled like the AKARA Approval System printout; the employee acknowledgement is still signed by hand and HR records the date (`paf_ack`).

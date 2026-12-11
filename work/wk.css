@@ -1,0 +1,126 @@
+/* Akara Work (/work) — ต่อจาก /fund/fx.css */
+
+/* ---------------------------------------------------------------- เพิ่มงานเร็ว */
+.qa { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 12px; border-radius: var(--r-lg); background: #fff;
+  border: 1px solid var(--line); box-shadow: var(--sh-1); }
+.qa .inp.t { flex: 1 1 260px; font-size: 15px; height: 42px; }
+.qa select.inp, .qa input[type=date].inp { height: 42px; }
+.qa .btn { height: 42px; }
+
+/* ---------------------------------------------------------------- KPI แถวบน (กดได้ = เลื่อนไปกลุ่มนั้น) */
+.wk-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin: 16px 0 6px; }
+.wk-kpi { padding: 14px 16px; border-radius: var(--r); background: #fff; border: 1px solid var(--line); box-shadow: var(--sh-1); cursor: pointer; text-align: left; font: inherit; color: inherit; }
+.wk-kpi:hover { box-shadow: var(--sh-2); }
+.wk-kpi span { display: block; font-size: 12.5px; color: var(--ink-2); font-weight: 500; }
+.wk-kpi b { font-size: 26px; line-height: 1.25; font-variant-numeric: tabular-nums; }
+.wk-kpi.red b { color: var(--red-600); } .wk-kpi.amb b { color: var(--amber-600); } .wk-kpi.blue b { color: var(--navy-600); }
+.wk-kpi.zero b { color: var(--ink-3); }
+
+/* ---------------------------------------------------------------- กลุ่มงาน + แถวงาน */
+.grp-h { display: flex; align-items: center; gap: 10px; margin: 22px 0 8px; font-weight: 700; font-size: 14px; }
+.grp-h .n { font-size: 12px; font-weight: 700; padding: 1px 9px; border-radius: 999px; background: var(--line-2); color: var(--ink-2); }
+.grp-h.red { color: var(--red-600); } .grp-h.red .n { background: var(--red-100); color: var(--red-600); }
+.grp-h.amb { color: var(--amber-600); } .grp-h.amb .n { background: var(--amber-100); color: var(--amber-600); }
+.grp-h button { margin-left: auto; }
+.tl-list { background: #fff; border: 1px solid var(--line); border-radius: var(--r); box-shadow: var(--sh-1); overflow: hidden; }
+.task { display: flex; align-items: center; gap: 12px; padding: 11px 14px; border-top: 1px solid var(--line-2); cursor: pointer; }
+.task:first-child { border-top: 0; }
+.task:hover { background: #F8FAFD; }
+.task .ck { width: 22px; height: 22px; border-radius: 50%; border: 2px solid #B8C3D6; background: #fff; flex: none; cursor: pointer; display: grid; place-items: center; padding: 0; }
+.task .ck:hover { border-color: var(--em-500); background: var(--em-100); }
+.task .ck svg { width: 13px; height: 13px; stroke-width: 3; color: #fff; opacity: 0; }
+.task.done .ck { background: var(--em-500); border-color: var(--em-500); } .task.done .ck svg { opacity: 1; }
+.task.done .tt { color: var(--ink-3); text-decoration: line-through; }
+.task.cancelled .tt { color: var(--ink-3); text-decoration: line-through; }
+.task .body { flex: 1; min-width: 0; }
+.task .tt { font-weight: 600; font-size: 14px; overflow: hidden; text-overflow: ellipsis; }
+.task .meta { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 3px; font-size: 12px; color: var(--ink-3); align-items: center; }
+.task .meta .chip { font-size: 11.5px; padding: 1px 8px; }
+.task .right { display: flex; align-items: center; gap: 8px; flex: none; }
+.due { font-size: 12.5px; font-weight: 600; white-space: nowrap; }
+.due.red { color: var(--red-600); } .due.amber { color: var(--amber-600); } .due.blue { color: var(--navy-600); } .due.gray { color: var(--ink-3); }
+.pri { color: var(--red-600); font-weight: 700; font-size: 12px; }
+.av { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; font-size: 11px; font-weight: 700; flex: none;
+  background: var(--blue-100); color: var(--navy-700); }
+.av.none { background: var(--amber-100); color: var(--amber-600); }
+.lock { display: inline-flex; align-items: center; gap: 3px; }
+.lock svg { width: 12px; height: 12px; }
+
+/* ---------------------------------------------------------------- ทีม */
+.people { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin-top: 16px; }
+.pcard { padding: 16px; border-radius: var(--r-lg); background: #fff; border: 1px solid var(--line); box-shadow: var(--sh-1); cursor: pointer; }
+.pcard.on { outline: 3px solid rgba(31,76,143,.25); border-color: var(--navy-600); }
+.pcard .who { margin-bottom: 10px; }
+.pcard .st { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; text-align: center; }
+.pcard .st b { display: block; font-size: 19px; font-variant-numeric: tabular-nums; }
+.pcard .st span { font-size: 11px; color: var(--ink-3); }
+.pcard .st .red b { color: var(--red-600); } .pcard .st .amb b { color: var(--amber-600); }
+
+/* ---------------------------------------------------------------- ปฏิทิน */
+.cal { display: grid; grid-template-columns: repeat(7, 1fr); border: 1px solid var(--line); border-radius: var(--r); overflow: hidden; background: var(--line); gap: 1px; }
+.cal .dh { background: var(--navy-900); color: #C9D4E6; font-size: 12px; font-weight: 600; text-align: center; padding: 7px 0; }
+.cal .day { background: #fff; min-height: 108px; padding: 6px; display: flex; flex-direction: column; gap: 3px; cursor: pointer; min-width: 0; }
+.cal .day:hover { background: #F8FAFD; }
+.cal .day.out { background: #F7F9FC; } .cal .day.out .dn { color: var(--ink-3); }
+.cal .day.td { box-shadow: inset 0 0 0 2px var(--gold-500); }
+.cal .dn { font-size: 12px; font-weight: 700; color: var(--ink-2); }
+.cal .ev { font-size: 11.5px; padding: 2px 6px; border-radius: 6px; background: var(--blue-100); color: var(--navy-700); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cal .ev.red { background: var(--red-100); color: var(--red-600); }
+.cal .ev.done { background: var(--line-2); color: var(--ink-3); text-decoration: line-through; }
+.cal .more { font-size: 11px; color: var(--ink-3); }
+
+/* ---------------------------------------------------------------- โปรเจกต์ */
+.projs { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 14px; }
+.proj { padding: 18px; border-radius: var(--r-lg); background: #fff; border: 1px solid var(--line); box-shadow: var(--sh-1); color: inherit; text-decoration: none !important; display: block; }
+.proj:hover { box-shadow: var(--sh-2); transform: translateY(-2px); transition: .15s; }
+.proj b { font-size: 15px; display: block; }
+.prog { height: 8px; border-radius: 99px; background: var(--line-2); overflow: hidden; margin: 12px 0 8px; }
+.prog i { display: block; height: 100%; background: linear-gradient(90deg, var(--em-500), var(--em-600)); border-radius: 99px; }
+.board { display: grid; grid-template-columns: repeat(4, minmax(220px, 1fr)); gap: 12px; overflow-x: auto; align-items: start; }
+.col { background: var(--line-2); border-radius: var(--r); padding: 10px; min-height: 120px; }
+.col.over { background: var(--blue-100); }
+.col h4 { margin: 2px 4px 10px; font-size: 13px; display: flex; justify-content: space-between; }
+.card-t2 { background: #fff; border-radius: 11px; padding: 10px 12px; margin-bottom: 8px; box-shadow: var(--sh-1); cursor: grab; border: 1px solid var(--line); }
+.card-t2 b { display: block; font-size: 13.5px; font-weight: 600; }
+.card-t2 .meta { display: flex; justify-content: space-between; align-items: center; margin-top: 6px; font-size: 12px; color: var(--ink-3); gap: 6px; }
+
+/* ---------------------------------------------------------------- ลิ้นชักงาน */
+.dr-h input.ttl { width: 100%; background: transparent; border: 0; border-bottom: 1px dashed rgba(255,255,255,.3); color: #fff; font: inherit;
+  font-size: 20px; font-weight: 700; padding: 4px 0; margin-top: 4px; }
+.dr-h input.ttl:focus { outline: none; border-bottom-color: var(--gold-400); }
+.dr-h input.ttl::placeholder { color: #8FA2C2; }
+.sts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 14px; }
+.sts button { border: 1px solid rgba(255,255,255,.2); background: rgba(255,255,255,.06); color: #DCE4F2; font: inherit; font-size: 12.5px; font-weight: 600;
+  padding: 6px 12px; border-radius: 999px; cursor: pointer; }
+.sts button.on { background: #fff; color: var(--navy-900); border-color: #fff; }
+.sts button.on.done { background: var(--em-500); color: #fff; border-color: var(--em-500); }
+.sec { margin-top: 18px; }
+.sec > .lb { font-size: 12px; font-weight: 700; color: var(--ink-2); margin-bottom: 6px; display: flex; justify-content: space-between; align-items: center; }
+.wait-box { padding: 12px; border-radius: 12px; background: var(--amber-100); margin-top: 12px; }
+.ckl { display: flex; flex-direction: column; gap: 4px; }
+.ckl label { display: flex; gap: 8px; align-items: center; padding: 6px 8px; border-radius: 9px; background: #fff; border: 1px solid var(--line); }
+.ckl label input[type=text] { flex: 1; border: 0; font: inherit; background: transparent; min-width: 0; }
+.ckl label input[type=text]:focus { outline: none; }
+.ckl label.dn input[type=text] { color: var(--ink-3); text-decoration: line-through; }
+.ckl .rm { border: 0; background: none; color: var(--ink-3); cursor: pointer; font-size: 16px; }
+textarea.inp { height: auto; min-height: 90px; padding: 10px 12px; resize: vertical; line-height: 1.5; width: 100%; }
+.cm { display: flex; gap: 8px; margin-top: 8px; }
+.cm textarea { min-height: 42px; }
+.log-i.c { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; margin-top: 8px; }
+.log-i.c .d { background: var(--gold-500); }
+.log-i b { font-weight: 600; }
+.log-i .when { color: var(--ink-3); font-size: 11.5px; }
+.note-pre { white-space: pre-wrap; }
+.hint { font-size: 12px; color: var(--ink-3); }
+
+/* ---------------------------------------------------------------- ตาราง/รายการตั้งค่า */
+.rt { display: flex; align-items: center; gap: 12px; padding: 13px 16px; border-top: 1px solid var(--line-2); cursor: pointer; }
+.rt:first-child { border-top: 0; } .rt:hover { background: #F8FAFD; }
+.rt .body { flex: 1; min-width: 0; } .rt b { font-weight: 600; }
+.rt.off { opacity: .55; }
+
+@media (max-width: 860px) {
+  .board { grid-template-columns: repeat(4, 78vw); }
+  .cal .day { min-height: 70px; } .cal .ev { font-size: 10.5px; }
+  .task .right .av { display: none; }
+}
