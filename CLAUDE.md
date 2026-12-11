@@ -367,7 +367,7 @@ business refusals come back as `{blocked}` / `{expired}`, never errors, so guard
 
 User, 2026-12-11: track the Com&Ben team's work and stop things slipping ("ติดตามงาน + ป้องกันงานเราหลุด"); team = Kopbun (admin),
 Chalita (role hr), Gantida (role officer) — `page.work` seeded once to roles `hr` + `officer` (add more on User Management).
-Must NOT import `js/app.js`. HR app `navigate("work")` redirects; top-level menu item under หน้าหลัก.
+Must NOT import `js/app.js`. HR app `navigate("work")` redirects; own menu group "งานทีม" (`grp.work`, own card on the home launcher).
 - Four kinds in one table `wk_tasks`: **adhoc** (quick add) · **routine** from `wk_templates` (weekly/monthly/quarterly/yearly, due day,
   "appear N days before", checklist; one task per template+period, title gets " · ธ.ค. 2569"; a missed period stays open as overdue) ·
   **project** (`wk_projects`, board todo/doing/waiting/done) · **auto** = created from live data by `_auto_sources` in `azure-app/work.py`
