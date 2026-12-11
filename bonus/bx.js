@@ -371,7 +371,7 @@ function override(code, v) {
 
 // ---------------------------------------------------------------- ตรวจวันขาดงาน (ช่วงที่ใบลายังเป็นกระดาษ)
 // ช่วงต้นปี TigerSoft มีแค่เวลาสแกน ใบลาเป็นกระดาษ → วันที่ลาจริงขึ้นเป็น "ขาดงาน" (user 2026-11-25)
-// รวมวันขาดที่ติดกัน (ห่างไม่เกิน 3 วัน เช่น คร่อมเสาร์-อาทิตย์) เป็นช่วงเดียว → HR กดว่าเป็นลาอะไร = บันทึกใบลาแทนช่วงนั้น
+// รวมวันขาดที่ติดกัน (ห่างไม่เกิน 3 วัน เช่น คร่อมเสาร์-อาทิตย์) เป็นช่วงเดียว — ไม่ข้ามเดือน (user 2026-12-11: ใบลงเวลากระดาษส่งรายเดือน บางคนไม่ได้ส่งบางเดือน) → HR กดว่าเป็นลาอะไร = บันทึกใบลาแทนช่วงนั้น
 let _absKey = null, _abs = [];
 function absRuns() {
   const key = `${S.D.events.length}|${S.D.adj.map(a => a.id).join(",")}|${S.D.months.map(m => m.ym + (m.absent_off ? 1 : 0)).join(",")}`;
@@ -383,7 +383,7 @@ function absRuns() {
   for (const [c, list] of by) {
     list.sort((a, b) => a.d.localeCompare(b.d));
     let cur = null;
-    for (const x of list) { if (cur && B.daysBetween(cur.d2, x.d) <= 3) { cur.d2 = x.d; cur.days += x.days; cur.n++; cur.ds.push(x.d); } else { cur = { c, d1: x.d, d2: x.d, days: x.days, n: 1, ds: [x.d] }; out.push(cur); } }
+    for (const x of list) { if (cur && B.daysBetween(cur.d2, x.d) <= 3 && cur.d1.slice(0, 7) === x.d.slice(0, 7)) { cur.d2 = x.d; cur.days += x.days; cur.n++; cur.ds.push(x.d); } else { cur = { c, d1: x.d, d2: x.d, days: x.days, n: 1, ds: [x.d] }; out.push(cur); } }
   }
   // ตรวจแล้ว = ทุกวันขาดในช่วงมีรายการ HR ทับ (ช่วงเดียวอาจแบ่งเป็นหลายรายการ เช่น มาทำงานบางวัน ลาป่วยบางวัน)
   for (const r of out) { const as = S.D.adj.filter(z => z.emp_code === r.c && z.d_from.slice(0, 10) <= r.d2 && z.d_to.slice(0, 10) >= r.d1);
@@ -419,7 +419,7 @@ function absentPage() {
           : w ? `${r.part ? `<div class="small muted">ตรวจแล้วบางวัน: ${r.part.map(a => esc(a.kind.replace(/ \(.*\)$/, "")) + " " + dTH(a.d_from.slice(0, 10))).join(", ")} · ที่เหลือ:</div>` : ""}<div class="fx-actions"><button class="btn btn-sm btn-g" data-q="${esc(B.WORKED)}" data-r="${esc(r.key)}" title="มีใบลงเวลากระดาษ — วันนั้นมาทำงาน ไม่นับขาด">✓ มาทำงาน</button><button class="btn btn-sm" data-q="${esc(B.DAYOFF)}" data-r="${esc(r.key)}" title="วันหยุดตามรอบกะ — TigerSoft ยังไม่ตั้งกะจึงขึ้นขาดงาน ไม่นับ">กะหยุด</button>${QUICK.map(k => `<button class="btn btn-sm" data-q="${esc(k)}" data-r="${esc(r.key)}">${esc(k.replace(/^ลา/, ""))}</button>`).join("")}
             <button class="btn btn-sm" data-more="${esc(r.key)}">อื่น ๆ…</button><button class="btn btn-sm btn-ghost neg" data-q="${B.ABSENT}" data-r="${esc(r.key)}">ขาดจริง</button></div>` : `<span class="muted small">ยังไม่ตรวจ</span>`}</td></tr>`).join("")
         || `<tr><td colspan="4" class="empty">${S.abDone ? "ยังไม่มีที่ตรวจแล้ว" : "ไม่มีวันขาดงานที่ต้องตรวจ 🎉"}</td></tr>`}</tbody></table></div>
-      <div class="card-b small muted">${show.length} ช่วง${show.length > 300 ? " (แสดง 300 แรก)" : ""} · ช่วง = วันขาดที่ติดกัน (ห่างไม่เกิน 3 วัน) · ถ้าในช่วงมีทั้งมาทำงาน/ลาคนละแบบ ใช้ “อื่น ๆ…” แก้วันที่ทีละส่วน หรือบันทึกในหน้ารายคน · ขาดจริง = นับหักเต็มวัน</div></div>`);
+      <div class="card-b small muted">${show.length} ช่วง${show.length > 300 ? " (แสดง 300 แรก)" : ""} · ช่วง = วันขาดที่ติดกัน (ห่างไม่เกิน 3 วัน) แยกเดือน · ถ้าในช่วงมีทั้งมาทำงาน/ลาคนละแบบ ใช้ “อื่น ๆ…” แก้วันที่ทีละส่วน หรือบันทึกในหน้ารายคน · ขาดจริง = นับหักเต็มวัน</div></div>`);
   $("#abSeg").onclick = e => { const b = e.target.closest("button"); if (!b) return; S.abDone = b.dataset.v === "1"; absentPage(); };
   $("#lm").onchange = e => { S.lm = e.target.value; absentPage(); };
   $("#dept").onchange = e => { S.dept = e.target.value; absentPage(); };
