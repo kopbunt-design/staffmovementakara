@@ -106,13 +106,13 @@ const wireOpen = () => document.querySelectorAll("[data-id]").forEach(r => r.onc
 // ---------------------------------------------------------------- คำขอทั้งหมด
 function list() {
   const q = S.q.trim().toLowerCase();
-  const rows = S.L.filter(x => (!S.form || x.form === S.form) && (S.st === "all" || (S.st === "live" ? x.status !== "cancelled" : x.status === S.st))
+  const rows = S.L.filter(x => (!S.form || x.form === S.form) && (S.st === "all" || (S.st === "live" ? x.status !== "cancelled" : S.st === "missing" ? missOf(x).length > 0 : x.status === S.st))
     && (!q || `${x.emp_code} ${x.emp_name} ${x.department}`.toLowerCase().includes(q)));
   render(`${head("คำขอ", "คำขอทั้งหมด", `${rows.length} รายการ · คลิกแถวเพื่อดูรายละเอียด ไฟล์แนบ และพิมพ์แบบฟอร์ม`,
       `<button class="btn" id="bXls">Excel ล.ย.01</button><button class="btn" id="bXlsB">Excel ผู้รับผลประโยชน์</button>`)}
     <div class="card"><div class="card-h" style="flex-wrap:wrap;gap:10px">
       <div class="seg" id="segF">${[["", "ทุกเรื่อง"], ...A.FORMS.map(f => [f.key, short[f.key]])].map(([k, t]) => `<button data-v="${k}" class="${S.form === k ? "on" : ""}">${t}</button>`).join("")}</div>
-      <div class="seg" id="segS">${[["live", "ฉบับล่าสุด"], ["submitted", "รอตรวจ"], ["rejected", "ส่งกลับ"], ["accepted", "รับแล้ว"], ["all", "ทั้งหมด"]].map(([k, t]) => `<button data-v="${k}" class="${S.st === k ? "on" : ""}">${t}</button>`).join("")}</div>
+      <div class="seg" id="segS">${[["live", "ฉบับล่าสุด"], ["submitted", "รอตรวจ"], ["rejected", "ส่งกลับ"], ["accepted", "รับแล้ว"], ["missing", "ค้างเอกสาร"], ["all", "ทั้งหมด"]].map(([k, t]) => `<button data-v="${k}" class="${S.st === k ? "on" : ""}">${t}</button>`).join("")}</div>
       <div class="search"><input class="inp" id="q" placeholder="ค้นหา ชื่อ / รหัส / แผนก" value="${esc(S.q)}"></div></div>
     <div class="tbl-wrap"><table class="tbl"><thead><tr><th>#</th><th>พนักงาน</th><th>เรื่อง</th><th>รายละเอียด</th><th>ส่งเมื่อ</th><th>สถานะ</th></tr></thead><tbody>
     ${rows.map(x => `<tr class="click" data-id="${x.id}" style="cursor:pointer"><td class="muted">${x.id}</td><td><b>${esc(x.emp_name)}</b><div class="pcx-mini">${esc(x.emp_code)} · ${esc(x.department || "")}</div></td>
@@ -124,11 +124,14 @@ function list() {
   $("#bXls").onclick = xlsLy; $("#bXlsB").onclick = xlsBen;
   wireOpen();
 }
+// ล.ย.01 ที่ยังขาดไฟล์หลักฐาน (พนักงานส่งยอดก่อน — user 2026-12-14)
+const missOf = x => x.form === "ly01" && x.status !== "cancelled" ? A.lyMissing(x.payload || {}, x.payload?.files, S.B.settings.ly_off || []) : [];
 function summary(x) {
   const p = x.payload || {};
   if (p.beneficiaries && x.form !== "pvd_rate") return esc(p.beneficiaries.map(b => `${b.name} (${b.relation}) ${b.percent}%`).join(" · ")) + (p.rate ? ` · สะสม ${p.rate}% · ${esc(p.policy || "")}` : "");
   if (x.form === "pvd_rate") return `อัตราใหม่ ${p.rate}%`;
-  if (x.form === "ly01") { const c = A.lyClaimed(p); return `${c.length} รายการ · ~${money(A.lyEstimate(p))} · แนบ ${x.files} ไฟล์`; }
+  if (x.form === "ly01") { const c = A.lyClaimed(p), m = missOf(x);
+    return `${c.length} รายการ · ~${money(A.lyEstimate(p))} · แนบ ${x.files} ไฟล์${m.length ? ` <span class="chip chip-red" title="${esc(m.map(k => A.LY[k].label).join(" · "))}">ค้างเอกสาร ${m.length}</span>` : ""}`; }
   return "";
 }
 
@@ -141,6 +144,8 @@ async function openSub(id) {
     ${p.beneficiaries.map(b => `<tr><td>${esc(b.name)}</td><td>${esc(b.relation)}</td><td class="r"><b>${b.percent}%</b></td></tr>`).join("")}</tbody></table></div></div>`;
   if (p.rate || p.policy) body += `<div class="card" style="margin-top:14px"><div class="card-b">${p.rate ? `อัตราเงินสะสม <b>${p.rate}%</b>` : ""} ${p.policy ? ` · นโยบาย <b>${esc(p.policy)}</b>` : ""}</div></div>`;
   if (X.form === "ly01") {
+    const mm = X.status !== "cancelled" ? A.lyMissing(p, p.files, S.B.settings.ly_off || []) : [];
+    if (mm.length) body += `<div style="margin-bottom:14px;padding:12px 14px;border-radius:12px;background:var(--amber-100);color:var(--ink)"><div><b style="color:var(--amber-600)">ค้างเอกสาร ${mm.length} รายการ</b> — ${esc(mm.map(k => A.LY[k].label).join(" · "))} · พนักงานส่งยอดไว้ก่อน จะแนบแล้วส่งฉบับใหม่ภายหลัง</div></div>`;
     const it = p.items || {}, mar = A.MARITAL.find(([k]) => k === p.marital)?.[1] || "-";
     const fby = k => X.files.filter(f => f.item === k);
     const fid = v => { const d = String(v || "").replace(/\D/g, ""); return d.length === 13 ? `${d[0]}-${d.slice(1, 5)}-${d.slice(5, 10)}-${d.slice(10, 12)}-${d[12]}` : d; };
@@ -288,7 +293,7 @@ function xlsLy() {
   if (!xs.length) return toast("ยังไม่มี ล.ย.01", "error");
   const pl = l => (l || []).map(q => `${q.name}${q.ref ? ` (${q.ref})` : ""} ${q.amount}`).join(" · ");
   xls(`ล.ย.01_${S.B.settings.cycle}.xlsx`, [["รหัส", "ชื่อ", "แผนก", "เลขผู้เสียภาษี", "โทรศัพท์", "ที่อยู่ตามทะเบียนบ้าน", "ที่อยู่ปัจจุบัน", "สถานภาพ", "คู่สมรสมีเงินได้", "บุตรรวม",
-      ...items.map(x => x.label), "รวมโดยประมาณ", "รายละเอียด (บุตร · บิดามารดา · กรมธรรม์/กองทุน/ธนาคาร/ผู้รับบริจาค)", "ไฟล์แนบ", "สถานะ", "ส่งเมื่อ"],
+      ...items.map(x => x.label), "รวมโดยประมาณ", "รายละเอียด (บุตร · บิดามารดา · กรมธรรม์/กองทุน/ธนาคาร/ผู้รับบริจาค)", "ไฟล์แนบ", "ค้างเอกสาร", "สถานะ", "ส่งเมื่อ"],
     ...xs.map(x => { const p = x.payload, it = p.items || {}, c = A.lyClaimed(p);
       const det = [(p.children || []).length ? `บุตร: ${p.children.map(ch => `${ch.name} ${ch.dob} ${ch.id}`).join(" · ")}` : "",
         (it.parents || []).length ? `บิดามารดา: ${it.parents.map(q => `${A.PARENT_SHORT[q.rel] || q.rel} ${q.name} ${q.id}`).join(" · ")}` : "",
@@ -296,7 +301,7 @@ function xlsLy() {
       return [x.emp_code, x.emp_name, x.department, p.tax_id || "", p.phone || "", A.addrText(p.addr), p.cur_mode === "other" ? A.addrText(p.cur_addr) : p.cur_mode === "same" ? "เหมือนทะเบียนบ้าน" : "",
         A.MARITAL.find(([k]) => k === p.marital)?.[1] || "", p.marital === "married" ? (p.spouse_income === "no" ? "ไม่มี" : "มี") : "", p.children_total || "",
         ...items.map(i => !c.includes(i.key) ? "" : i.kind === "count" ? +it[i.key] : A.lyAmount(p, i.key)),
-        A.lyEstimate(p), det, x.files, A.STATUS_TH[x.status] || x.status, tsTH(x.submitted_at)]; })]);
+        A.lyEstimate(p), det, x.files, missOf(x).map(k => A.LY[k].label).join(" · "), A.STATUS_TH[x.status] || x.status, tsTH(x.submitted_at)]; })]);
 }
 function xlsBen() {
   const xs = live().filter(x => x.form === "benef_co" || x.form === "pvd_benef" || x.form === "pvd_apply");

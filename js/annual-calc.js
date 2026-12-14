@@ -249,9 +249,10 @@ export function lyCheck(p, files = {}, off = [], { keepTaxId = false, contact = 
   }
   if (num(p.items?.spouse_life) > 0 && !married0) return "เบี้ยประกันชีวิตคู่สมรสใช้ได้เฉพาะคู่สมรสที่ไม่มีเงินได้";
   if (num(p.items?.life) + num(p.items?.health) > 100000) return "เบี้ยประกันชีวิต + ประกันสุขภาพของตนเอง รวมกันไม่เกิน 100,000 บาท";
-  for (const k of lyClaimed(p, off)) if (!(files[k] || []).length) return `${LY[k].label}: กรุณาแนบหลักฐาน`;
-  return "";
+  return "";   // ไฟล์หลักฐานไม่บังคับแล้ว — ส่งยอดก่อน แนบทีหลังได้ (user 2026-12-14) → lyMissing
 }
+// รายการที่ใช้สิทธิ์แต่ยังไม่มีไฟล์ (= "ค้างเอกสาร") · server เก็บผลเดียวกันใน payload.missing_files
+export function lyMissing(p, files = {}, off = []) { return lyClaimed(p, off).filter(k => !(files?.[k] || []).length); }
 // ยอดลดหย่อนแต่ละรายการ / รวม โดยประมาณ (แสดงให้พนักงานดู — ไม่คิดเพดาน % ของเงินได้ เพราะหน้านี้ไม่มีเงินเดือน)
 export function lyAmount(p, k) {
   const it = LY[k], v = p.items?.[k];

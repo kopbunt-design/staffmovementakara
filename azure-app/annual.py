@@ -622,13 +622,12 @@ def af_my_submit(r, p_token=None, p_form=None, p_payload=None):
         fids = sorted({int(x) for k in claimed for x in (fmap.get(k) or []) if str(x).isdigit()})
         own = {x["id"]: x for x in r.rows(None, f"""SELECT id, item, sub_id FROM dbo.af_files WHERE emp_code = ? AND cycle = ?
                                                       AND id IN ({','.join('?' * len(fids)) or 'NULL'})""", code, st["cycle"], *fids)} if fids else {}
-        for k in claimed:
-            if not [x for x in (fmap.get(k) or []) if str(x).isdigit() and int(x) in own]:
-                return {"blocked": f"กรุณาแนบหลักฐาน ({k})"}
+        # ไม่มีไฟล์ = ค้างเอกสาร ส่งยอดได้ แนบแล้วส่งใหม่ภายหลัง (user 2026-12-14) · ต้องตรงกับ lyMissing ใน js/annual-calc.js
+        missing = [k for k in claimed if not [x for x in (fmap.get(k) or []) if str(x).isdigit() and int(x) in own]]
         data.update({"tax_year": st["cycle"], "tax_id": tid, "phone": phone, "addr": addr, "cur_mode": cur_mode, "cur_addr": cur,
                      "marital": p.get("marital"), "marriage": _s(p.get("marriage"), 30), "spouse_income": _s(p.get("spouse_income"), 5),
                      "spouse_name": _s(p.get("spouse_name"), 200), "children": kids, "children_total": str(len(kids)) if kids else "",
-                     "items": items, "lines": lines,
+                     "items": items, "lines": lines, "missing_files": missing,
                      "files": {k: [x for x in (fmap.get(k) or []) if str(x).isdigit() and int(x) in own] for k in claimed}})
     # ส่งใหม่ = ฉบับล่าสุดมีผล · ฉบับเดิมกลายเป็นยกเลิก (คำขอ PVD เดิมที่ยังไม่ถึงกรรมการก็ยกเลิกด้วย)
     for x in prev:

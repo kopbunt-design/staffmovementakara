@@ -102,7 +102,8 @@ function home() {
   const me = S.me, first = me.first || me.name;
   const cards = A.FORMS.map((f, i) => {
     const s = latest(f.key), open = me.open[f.key];
-    const chips = [s ? stChip(s) : "", f.pvd ? pvdChip(f.key) : "", !open ? `<span class="pc-chip bad">ปิดรับแล้ว</span>` : ""].join("");
+    const miss = f.key === "ly01" && s && s.status !== "cancelled" ? A.lyMissing(s.payload, s.payload?.files, off()) : [];
+    const chips = [s ? stChip(s) : "", f.pvd ? pvdChip(f.key) : "", miss.length ? `<span class="pc-chip bad">ยังขาดหลักฐาน: ${esc(miss.length > 2 ? `${miss.length} รายการ` : miss.map(k => A.LY[k].label).join(" · "))}</span>` : "", !open ? `<span class="pc-chip bad">ปิดรับแล้ว</span>` : ""].join("");
     return `<button class="pc-card ${s && s.status !== "rejected" ? "done" : ""} ${open ? "" : "off"}" data-act="open" data-f="${f.key}" style="animation-delay:${.05 * i + .1}s">
       <span class="pc-num">${s && s.status !== "rejected" ? I.tick.replace("<svg", '<svg style="width:22px;height:22px;fill:none;stroke:#fff;stroke-width:3"') : i + 1}</span>
       <span><span class="pc-card-t">${esc(f.title)}</span><span class="pc-card-s" style="display:block">${esc(f.en)}</span>${chips ? `<span class="pc-chips">${chips}</span>` : ""}</span>
@@ -437,7 +438,7 @@ function guideBody() {
 function doneView() {
   const x = S.done, def = A.FORMS.find(f => f.key === x.form);
   const next = x.form.startsWith("pvd") ? "HR จะตรวจแล้วส่งให้คณะกรรมการกองทุนพิจารณา ผลจะแสดงที่หน้าหลักของระบบนี้"
-    : x.form === "ly01" ? "HR จะตรวจหลักฐาน แล้วปรับการหักภาษี ณ ที่จ่ายตามรายการที่แจ้ง ถ้าเอกสารไม่ครบ HR จะส่งกลับให้แก้"
+    : x.form === "ly01" ? (x.miss?.length ? `ยังขาดหลักฐาน: ${x.miss.map(k => A.LY[k].label).join(" · ")} — กลับมาเปิดแบบฟอร์มนี้ แนบไฟล์ แล้วกดส่งอีกครั้ง${S.me.settings.deadline ? ` ภายใน ${A.thDate(S.me.settings.deadline)}` : ""}` : "HR จะตรวจหลักฐาน แล้วปรับการหักภาษี ณ ที่จ่ายตามรายการที่แจ้ง ถ้าเอกสารไม่ครบ HR จะส่งกลับให้แก้")
     : "HR จะตรวจและเก็บเอกสารไว้ในแฟ้มประวัติ — ฉบับนี้เป็นฉบับล่าสุดที่มีผล";
   return `<div class="pc-done"><div class="pc-tick">${I.tick}</div><h2>ส่งเรียบร้อยแล้ว</h2><div style="color:var(--ink-2)">${esc(def.title)} · เลขที่อ้างอิง #${x.id}</div>
     <div class="pc-panel"><b>ขั้นต่อไป</b><div style="color:var(--ink-2);margin-top:4px">${next}</div></div>
@@ -513,6 +514,10 @@ async function submit(sure = false) {
   if (!err && !d.signature) err = "กรุณาเซ็นชื่อในกรอบ";
   if (!err && !d.consent) err = "กรุณาติ๊กยืนยันก่อนส่ง";
   if (err) { S.err = err; render(); document.querySelector(".pc-err")?.scrollIntoView({ behavior: "smooth", block: "center" }); return; }
+  const miss = f === "ly01" ? A.lyMissing(payload, payload.files, off()) : [];   // ยังไม่มีหลักฐาน → ถาม ส่งยอดไปก่อนได้ (user 2026-12-14)
+  if (!sure && miss.length) return modal({ level: "warn", title: "ยังไม่ได้แนบหลักฐาน",
+    msg: `${miss.map(k => A.LY[k].label).join(" · ")} — ส่งยอดไปก่อนได้ แล้วกลับมาเปิดแบบฟอร์มนี้ แนบไฟล์ และกดส่งอีกครั้ง${S.me.settings.deadline ? ` ภายใน ${A.thDate(S.me.settings.deadline)}` : ""}`,
+    ok: () => submit(true), okText: "ส่งยอดไปก่อน", closeText: "กลับไปแนบ" });
   const m = "rate" in d ? matchInfo(f) : null;                // เลือกต่ำกว่าสิทธิ์สมทบ → ถามย้ำก่อนส่ง (กันพนักงานไม่ได้อ่าน)
   if (!sure && m && +d.rate < m.cap) return modal({ level: "warn", title: `เลือก ${d.rate}% — ยังได้เงินสมทบไม่เต็มสิทธิ์`,
     msg: `อายุงานของท่านได้รับเงินสมทบจากบริษัทสูงสุด ${m.cap}% ถ้าเลือก ${m.cap}% บริษัทจะสมทบให้เพิ่มอีก ${m.cap - d.rate}% ของเงินเดือนทุกเดือน — ยืนยันส่ง ${d.rate}% หรือกลับไปเลือกใหม่?`,
@@ -522,7 +527,7 @@ async function submit(sure = false) {
     const r = await call("af_my_submit", { p_token: S.token, p_form: f, p_payload: { ...payload, signature: d.signature, consent: true } });
     S.busy = false;
     if (r?.blocked) { S.err = r.blocked; render(); return; }
-    S.me = r.me; S.done = { form: f, id: r.id, tax_id: f === "ly01" ? (payload.tax_id || "") : "" }; delete S.d[f]; go("done");
+    S.me = r.me; S.done = { form: f, id: r.id, tax_id: f === "ly01" ? (payload.tax_id || "") : "", miss }; delete S.d[f]; go("done");
   } catch (e) { S.busy = false; if (e.message !== "expired") { S.err = e.message; render(); } }
 }
 

@@ -4,7 +4,7 @@ ObjC.import('Foundation');
 const read = p => $.NSString.stringWithContentsOfFileEncodingError(p, $.NSUTF8StringEncoding, null).js;
 const ROOT = $.NSFileManager.defaultManager.currentDirectoryPath.js;
 const M = new Function(read(`${ROOT}/js/annual-calc.js`).replace(/^export /gm, "") +
-  "; return { pvdGate, benefCheck, lyCheck, lyClaimed, lyEstimate, validThaiId, probationEnd, defaultTaxYear, thDate, FORMS, childAllow, splitAddr, addrText, addrMissing };")();
+  "; return { pvdGate, benefCheck, lyCheck, lyClaimed, lyMissing, lyEstimate, validThaiId, probationEnd, defaultTaxYear, thDate, FORMS, childAllow, splitAddr, addrText, addrMissing };")();
 let P = 0, F = 0;
 const eq = (a, b, m) => { if (JSON.stringify(a) === JSON.stringify(b)) P++; else { F++; console.log("FAIL " + m + "\n  got =" + JSON.stringify(a) + "\n  want=" + JSON.stringify(b)); } };
 const lv = (f, pvd, join = "2024-01-01", today = "2026-12-02") => M.pvdGate(f, pvd, join, today).level;
@@ -45,7 +45,9 @@ eq(M.lyCheck({ ...base, addr: { ...ad, zip: "662" } }).includes("รหัสไ
 eq(M.lyCheck({ ...base, cur_mode: "" }).includes("ที่อยู่ปัจจุบัน"), true, "ต้องเลือกที่อยู่ปัจจุบัน");
 eq(M.lyCheck({ ...base, cur_mode: "other", cur_addr: { no: "5" } }).includes("ที่อยู่ปัจจุบัน"), true, "ที่อยู่ปัจจุบันที่อื่นต้องกรอกครบ");
 const L = (k, rows) => ({ items: { [k]: rows.reduce((s, x) => s + x.amount, 0) }, lines: { [k]: rows } });
-eq(M.lyCheck({ ...base, ...L("life", [{ name: "AIA", amount: 20000 }]) }).includes("แนบหลักฐาน"), true, "ใช้สิทธิ์ต้องแนบไฟล์");
+eq(M.lyCheck({ ...base, ...L("life", [{ name: "AIA", amount: 20000 }]) }), "", "ไม่แนบไฟล์ก็ส่งได้ (ค้างเอกสาร)");
+eq(M.lyMissing({ ...base, ...L("life", [{ name: "AIA", amount: 20000 }]) }).join(), "life", "ไม่แนบ = ค้างเอกสาร");
+eq(M.lyMissing({ ...base, ...L("life", [{ name: "AIA", amount: 20000 }]) }, { life: [5] }).length, 0, "แนบแล้ว = ไม่ค้าง");
 eq(M.lyCheck({ ...base, ...L("life", [{ name: "AIA", amount: 20000 }, { name: "เมืองไทย", amount: 15000 }]) }, { life: [5] }), "", "ประกันหลายกรมธรรม์ แนบแล้วผ่าน");
 eq(M.lyCheck({ ...base, ...L("life", [{ name: "", amount: 20000 }]) }, { life: [5] }).includes("บริษัทประกัน"), true, "แต่ละรายการต้องมีชื่อบริษัท");
 eq(M.lyCheck({ ...base, items: { life: 30000 }, lines: { life: [{ name: "AIA", amount: 20000 }] } }, { life: [5] }).includes("ไม่ตรง"), true, "ยอดรวมต้องตรงกับรายการ");
@@ -54,8 +56,8 @@ eq(M.lyCheck({ ...base, ...L("health", [{ name: "AIA", amount: 20000 }, { name: 
 eq(M.lyCheck({ ...base, items: { nsf: 5000 } }).includes("มาตรา 33"), true, "กอช. ใช้ไม่ได้");
 eq(M.lyCheck({ ...base, ...L("spouse_life", [{ name: "AIA", amount: 5000 }]) }, { spouse_life: [1] }).includes("คู่สมรสที่ไม่มีเงินได้"), true, "ประกันคู่สมรสต้องสมรส+ไม่มีเงินได้");
 const mar0 = { ...base, marital: "married", spouse_income: "no", marriage: "all_year" };
-eq(M.lyCheck(mar0).includes("แนบหลักฐาน"), true, "คู่สมรสไม่มีเงินได้ = ต้องแนบทะเบียนสมรส");
-eq(M.lyCheck(mar0, {}, ["spouse"]), "", "HR ปิดรายการคู่สมรส → ไม่ต้องแนบ");
+eq(M.lyMissing(mar0).join(), "spouse", "คู่สมรสไม่มีเงินได้ ไม่แนบทะเบียนสมรส = ค้างเอกสาร");
+eq(M.lyMissing(mar0, {}, ["spouse"]).length, 0, "HR ปิดรายการคู่สมรส → ไม่ต้องแนบ");
 eq(M.lyCheck({ ...base, marital: "married" }).includes("คู่สมรสมีเงินได้"), true, "สมรสต้องตอบเรื่องเงินได้คู่สมรส");
 const par = (rel, name = "สมชาย ใจดี", id = ID2) => ({ rel, name, id });
 eq(M.lyCheck({ ...base, items: { parents: [par("sf")] } }, { parents: [1] }).includes("คู่สมรส"), true, "พ่อแม่คู่สมรสต้องคู่สมรสไม่มีเงินได้");
