@@ -457,7 +457,7 @@ function printSub(id) {
 
 // ---------------------------------------------------------------- ไฟล์แนบ (ย่อรูปในเครื่องก่อนส่ง)
 async function shrink(file) {
-  if (file.type === "application/pdf") return { blob: file, type: "application/pdf", name: file.name };
+  if (file.type === "application/pdf") return { blob: file, size: file.size, type: "application/pdf", name: file.name };
   if (!file.type.startsWith("image/")) throw new Error(`${file.name}: แนบได้เฉพาะรูปภาพหรือ PDF`);
   const url = URL.createObjectURL(file);
   try {
@@ -465,19 +465,27 @@ async function shrink(file) {
     const k = Math.min(1, 2200 / Math.max(img.naturalWidth, img.naturalHeight));
     const c = document.createElement("canvas"); c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
     const g = c.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height);
-    const blob = await new Promise(ok => c.toBlob(ok, "image/jpeg", 0.85));
-    return { blob, type: "image/jpeg", name: file.name.replace(/\.[^.]+$/, "") + ".jpg" };
+    const data = c.toDataURL("image/jpeg", 0.85).split(",")[1];   // ไม่ใช้ toBlob/FileReader — บางแอป (เบราว์เซอร์ในแอปบน iPhone) ไม่มี (user 2026-12-14)
+    return { data, size: Math.floor(data.length * 3 / 4), type: "image/jpeg", name: file.name.replace(/\.[^.]+$/, "") + ".jpg" };
   } finally { URL.revokeObjectURL(url); }
 }
-const b64 = blob => new Promise((ok, bad) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(",")[1]); r.onerror = bad; r.readAsDataURL(blob); });
+// base64 ของไฟล์ — FileReader ถ้ามี ไม่มี (เบราว์เซอร์ในแอปบางตัว: "Can't find variable: FileReader") ใช้ arrayBuffer + btoa
+async function b64(blob) {
+  if (typeof FileReader !== "undefined") {
+    try { return await new Promise((ok, bad) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(",")[1]); r.onerror = bad; r.readAsDataURL(blob); }); } catch { /* ลองวิธีถัดไป */ }
+  }
+  const u = new Uint8Array(blob.arrayBuffer ? await blob.arrayBuffer() : await new Response(blob).arrayBuffer());
+  let s = ""; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000));
+  return btoa(s);
+}
 async function upload(key, files) {
   const d = S.d.ly01, list = (d.files[key] ||= []);
   for (const f of files) {
     const tmp = { name: f.name, size: f.size }; list.push(tmp); render();
     try {
       const s = await shrink(f);
-      if (s.blob.size > 10 * 1024 * 1024) throw new Error(`${f.name}: ใหญ่เกิน 10 MB`);
-      const r = await call("af_my_upload", { p_token: S.token, p_item: key, p_name: s.name, p_type: s.type, p_data: await b64(s.blob) });
+      if (s.size > 10 * 1024 * 1024) throw new Error(`${f.name}: ใหญ่เกิน 10 MB`);
+      const r = await call("af_my_upload", { p_token: S.token, p_item: key, p_name: s.name, p_type: s.type, p_data: s.data || await b64(s.blob) });
       if (r?.blocked) throw new Error(r.blocked);
       Object.assign(tmp, r);
     } catch (e) {
