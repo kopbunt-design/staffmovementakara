@@ -170,8 +170,10 @@ def bonus_cal(r, p_emp_code, p_year=None):
 
 
 @fn
-def bonus_log(r, p_emp_code=None):
+def bonus_log(r, p_emp_code=None, p_all=None):
     _need(r, "page.bonus")
+    if p_all:   # ทั้งหมด สำหรับ Excel (user 2026-12-14)
+        return r.rows(None, "SELECT * FROM dbo.bonus_log ORDER BY id DESC")
     if p_emp_code:
         return r.rows(None, "SELECT TOP 200 * FROM dbo.bonus_log WHERE emp_code = ? ORDER BY id DESC", _s(p_emp_code, 40))
     return r.rows(None, "SELECT TOP 300 * FROM dbo.bonus_log ORDER BY id DESC")

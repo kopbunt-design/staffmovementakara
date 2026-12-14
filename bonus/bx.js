@@ -639,7 +639,12 @@ function rulesPage() {
   });
 }
 async function logPage() {
-  render(`${head("ข้อมูล", "ประวัติการแก้ไข", "นำเข้า ใบลา ประเภทการลา การกำหนดสิทธิ์")}<div class="card"><div class="card-b" id="lg">กำลังโหลด…</div></div>`);
+  render(`${head("ข้อมูล", "ประวัติการแก้ไข", "นำเข้า ใบลา ประเภทการลา การกำหนดสิทธิ์ · หน้านี้แสดง 300 รายการล่าสุด Excel ได้ทั้งหมด", `<button class="btn" id="lgXl">${I.dl}Excel</button>`)}<div class="card"><div class="card-b" id="lg">กำลังโหลด…</div></div>`);
+  $("#lgXl").onclick = async () => {   // ดึงประวัติทั้งหมดเป็น Excel (user 2026-12-14)
+    const { data, error } = await supabase.rpc("bonus_log", { p_all: true }); if (error) return toast(error.message, "error");
+    xlsx(`ประวัติการแก้ไขโบนัส ${S.year + 543}.xlsx`, [["วันที่", "เวลา", "โดย", "รหัส", "ชื่อ-สกุล", "แผนก", "การกระทำ", "รายละเอียด"],
+      ...(data || []).map(x => { const t = bkkTs(x.at); return [t.slice(0, 10), t.slice(11, 16), x.by_name || "", x.emp_code || "", x.emp_code ? nameOf(x.emp_code) : "", S.E.get(x.emp_code)?.department || "", x.action || "", x.detail || ""]; })], "ประวัติการแก้ไข");
+  };
   const { data, error } = await supabase.rpc("bonus_log", {});
   $("#lg").innerHTML = error ? esc(error.message) : (data || []).map(x => { const t = bkkTs(x.at); return `<div class="log-i"><span class="d"></span><div><div class="small muted">${dTH(t.slice(0, 10))} ${t.slice(11, 16)} · ${esc(x.by_name || "")}${x.emp_code ? " · " + esc(x.emp_code) + " " + esc(nameOf(x.emp_code)) : ""}</div>${esc(x.detail || x.action)}</div></div>`; }).join("") || "ยังไม่มี";
 }
