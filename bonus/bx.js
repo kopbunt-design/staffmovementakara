@@ -164,7 +164,7 @@ function overview() {
     ${a.count || a.notReg.length ? `<div class="card mt"><div class="card-h"><div class="card-t">${I.warn}ต้องดูก่อนจ่าย</div></div><div class="card-b" style="display:grid;gap:10px">
       ${a.miss.length ? `<div class="notice gold">${I.warn}<div><b>ยังไม่ได้นำเข้าเวลา ${a.miss.length} เดือน:</b> ${a.miss.map(ymTH).join(", ")} — <a href="#/import">นำเข้า</a> หรือบันทึกใบลากระดาษรายคน</div></div>` : ""}
       ${a.unc.length ? `<div class="notice gold">${I.warn}<div><b>ประเภทการลาที่ยังไม่ยืนยันน้ำหนัก ${a.unc.length} ประเภท:</b> ${a.unc.slice(0, 6).map(k => esc(k.kind)).join(", ")}${a.unc.length > 6 ? " …" : ""} — <a href="#/types">ยืนยัน</a></div></div>` : ""}
-      ${absRuns().some(x => !x.done) ? `<div class="notice gold">${I.warn}<div><b>วันขาดงานใน TigerSoft ที่ยังไม่ได้ตรวจ ${absRuns().filter(x => !x.done).length} ช่วง</b>${paperMonths().length ? ` — เดือน ${paperMonths().map(ymTH).join(", ")} ไม่มีใบลาใน TigerSoft (ใช้ใบลากระดาษ) วันที่ลาจริงจึงขึ้นเป็นขาดงาน` : ""} — <a href="#/absent">ตรวจ</a></div></div>` : ""}
+      ${absRuns().some(x => !x.done) ? `<div class="notice gold">${I.warn}<div><b>วันขาดงาน / ไม่ได้รูดบัตรใน TigerSoft ที่ยังไม่ได้ตรวจ ${absRuns().filter(x => !x.done).length} ช่วง</b>${paperMonths().length ? ` — เดือน ${paperMonths().map(ymTH).join(", ")} ไม่มีใบลาใน TigerSoft (ใช้ใบลากระดาษ) วันที่ลาจริงจึงขึ้นเป็นขาดงาน` : ""} — <a href="#/absent">ตรวจ</a></div></div>` : ""}
       ${a.notReg.length ? `<div class="notice">${I.info}<div>ในไฟล์เวลามี ${a.notReg.length} รหัสที่ไม่อยู่ในทะเบียนพนักงาน (เช่น ${a.notReg.slice(0, 4).map(esc).join(", ")}) — ไม่นำมาคิดโบนัส</div></div>` : ""}</div></div>` : ""}
     <div class="two">
       <div class="card"><div class="card-h"><div><div class="card-t">วันลา/ขาดทั้งบริษัท</div><div class="card-s">ผู้มีสิทธิ์ · ในช่วงเก็บสถิติ · สีตามน้ำหนักการหัก</div></div><a class="btn btn-sm" href="#/leave">ดูรายคน</a></div>
@@ -377,22 +377,26 @@ function absRuns() {
   const key = `${S.D.events.length}|${S.D.adj.map(a => a.id).join(",")}|${S.D.months.map(m => m.ym + (m.absent_off ? 1 : 0)).join(",")}`;
   if (key === _absKey) return _abs;
   const by = new Map(), off = new Set(S.D.months.filter(m => m.absent_off).map(m => m.ym));   // เดือนที่ปิดการนับขาดงาน = ไม่ต้องตรวจ
-  for (const e of S.D.events) { const d = e.d.slice(0, 10); if (e.kind !== B.ABSENT || off.has(d.slice(0, 7)) || d < S.P.stat_from || d > S.P.stat_to || !S.E.has(e.emp_code) || B.NOT_CONSIDERED.some(([f]) => f(S.E.get(e.emp_code)))) continue;   // คนที่ไม่พิจารณาโบนัสไม่ต้องตรวจ
-    (by.get(e.emp_code) || by.set(e.emp_code, []).get(e.emp_code)).push({ d, days: +e.days }); }
+  // ไม่ได้รูดบัตร (หักวัน) ตรวจด้วย (user 2026-12-15) — แยกช่วงจากขาดงาน · รวมเฉพาะวันติดกัน เพราะส่วนใหญ่เป็นครึ่งวัน วันเว้นระหว่างนั้นมาทำงานปกติ
+  for (const e of S.D.events) { const d = e.d.slice(0, 10); if ((e.kind !== B.ABSENT && e.kind !== B.NOSCAN) || off.has(d.slice(0, 7)) || d < S.P.stat_from || d > S.P.stat_to || !S.E.has(e.emp_code) || B.NOT_CONSIDERED.some(([f]) => f(S.E.get(e.emp_code)))) continue;   // คนที่ไม่พิจารณาโบนัสไม่ต้องตรวจ
+    const k = `${e.emp_code}|${e.kind}`; (by.get(k) || by.set(k, []).get(k)).push({ d, days: +e.days, note: half(e.note) }); }
   const out = [];
-  for (const [c, list] of by) {
+  for (const [ck, list] of by) {
+    const [c, kind] = ck.split("|"), gap = kind === B.NOSCAN ? 1 : 3;
     list.sort((a, b) => a.d.localeCompare(b.d));
     let cur = null;
-    for (const x of list) { if (cur && B.daysBetween(cur.d2, x.d) <= 3 && cur.d1.slice(0, 7) === x.d.slice(0, 7)) { cur.d2 = x.d; cur.days += x.days; cur.n++; cur.ds.push(x.d); } else { cur = { c, d1: x.d, d2: x.d, days: x.days, n: 1, ds: [x.d] }; out.push(cur); } }
+    for (const x of list) { if (cur && B.daysBetween(cur.d2, x.d) <= gap && cur.d1.slice(0, 7) === x.d.slice(0, 7)) { cur.d2 = x.d; cur.days += x.days; cur.n++; cur.ds.push(x.d); cur.dd[x.d] = x.days; if (x.note) cur.notes.push(x.note); }
+      else { cur = { c, kind, d1: x.d, d2: x.d, days: x.days, n: 1, ds: [x.d], dd: { [x.d]: x.days }, notes: x.note ? [x.note] : [] }; out.push(cur); } }
   }
   // ตรวจแล้ว = ทุกวันขาดในช่วงมีรายการ HR ทับ (ช่วงเดียวอาจแบ่งเป็นหลายรายการ เช่น มาทำงานบางวัน ลาป่วยบางวัน)
   for (const r of out) { const as = S.D.adj.filter(z => z.emp_code === r.c && z.d_from.slice(0, 10) <= r.d2 && z.d_to.slice(0, 10) >= r.d1);
     const left = r.ds.filter(d => !as.some(z => z.d_from.slice(0, 10) <= d && z.d_to.slice(0, 10) >= d));
     r.done = left.length ? null : as; r.part = left.length && as.length ? as : null;
-    r.key = left.length ? `${r.c}|${left[0]}|${left.at(-1)}|${left.length < r.ds.length ? left.length : r.days}` : ""; }   // ปุ่มกดใช้เฉพาะวันที่ยังไม่ได้ตรวจ
+    r.key = left.length ? `${r.c}|${left[0]}|${left.at(-1)}|${Math.round(left.reduce((t, d) => t + r.dd[d], 0) * 100) / 100}` : ""; }   // ปุ่มกดใช้เฉพาะวันที่ยังไม่ได้ตรวจ
   _absKey = key; _abs = out.sort((a, b) => a.d1.localeCompare(b.d1) || a.c.localeCompare(b.c));
   return _abs;
 }
+const half = n => (String(n || "").match(/ครึ่ง(แรก|หลัง)/) || [""])[0];
 // เดือนที่แทบไม่มีใบลาใน TigerSoft (รายการลาน้อยกว่า 30% ของจำนวนคน · ปกติ ก.ย./ต.ค. มีราว 2 เท่าของคน) = น่าจะยังใช้ใบลากระดาษ
 function paperMonths() {
   return S.D.months.filter(m => statYMs().includes(m.ym)).filter(m => {
@@ -403,34 +407,38 @@ function paperMonths() {
 const QUICK = ["ลาป่วย", "ลากิจ", "ลาพักร้อน", "ลาหยุดชดเชย"];
 function absentPage() {
   const all = absRuns(), q = S.q.trim().toLowerCase(), pm = paperMonths();
-  const show = all.filter(r => (S.abDone ? r.done : !r.done) && (!S.lm || r.d1.startsWith(S.lm)) && (!S.dept || S.E.get(r.c)?.department === S.dept) && (!q || `${r.c} ${nameOf(r.c)}`.toLowerCase().includes(q)));
+  const all0 = all.filter(r => (S.abDone ? r.done : !r.done) && (!S.lm || r.d1.startsWith(S.lm)) && (!S.dept || S.E.get(r.c)?.department === S.dept) && (!q || `${r.c} ${nameOf(r.c)}`.toLowerCase().includes(q)));
   const depts = [...new Set(S.emps.map(e => e.department).filter(Boolean))].sort(), w = S.D.can_write;
-  const todo = all.filter(r => !r.done).length;
-  render(`${head("ตรวจข้อมูล", "ตรวจวันขาดงาน", "ช่วงที่ใบลา/ใบลงเวลายังเป็นกระดาษ TigerSoft ขึ้นเป็น “ขาดงาน” — เทียบกับกระดาษ: ลงเวลามาทำงาน กด “มาทำงาน” · เป็นวันหยุดตามรอบกะ กด “กะหยุด” · ลา กดว่าเป็นลาอะไร · ไม่มีทั้งหมดนี้ กด “ขาดจริง”")}
+  const okK = r => !S.abK || (S.abK === "ns") === (r.kind === B.NOSCAN), allK = all.filter(okK);
+  const todo = allK.filter(r => !r.done).length, nsTodo = all.filter(r => !r.done && r.kind === B.NOSCAN).length;
+  const show = all0.filter(okK);
+  render(`${head("ตรวจข้อมูล", "ตรวจวันขาดงาน", "ช่วงที่ใบลา/ใบลงเวลายังเป็นกระดาษ TigerSoft ขึ้นเป็น “ขาดงาน” — เทียบกับกระดาษ: ลงเวลามาทำงาน กด “มาทำงาน” · เป็นวันหยุดตามรอบกะ กด “กะหยุด” · ลา กดว่าเป็นลาอะไร · ไม่มีทั้งหมดนี้ กด “ขาดจริง” · รวมวัน “ไม่ได้รูดบัตร (หักวัน)” ด้วย — ใบลงเวลาว่ามาทำงาน กด “มาทำงาน” · ไม่มีหลักฐาน กด “หักจริง”")}
     ${pm.length ? `<div class="notice gold">${I.info}<div>เดือนที่แทบไม่มีใบลาใน TigerSoft: <b>${pm.map(ymTH).join(", ")}</b> — น่าจะยังใช้ใบลากระดาษ ช่วงนี้ต้องตรวจวันขาดงานทุกวัน</div></div>` : ""}
-    <div class="card mt"><div class="card-h"><div class="seg" id="abSeg"><button data-v="0" class="${S.abDone ? "" : "on"}">ยังไม่ตรวจ ${todo}</button><button data-v="1" class="${S.abDone ? "on" : ""}">ตรวจแล้ว ${all.length - todo}</button></div>
-      <div class="fx-actions"><select class="inp" id="lm"><option value="">ทุกเดือน</option>${statYMs().map(m => `<option value="${m}" ${S.lm === m ? "selected" : ""}>${ymTH(m)}${pm.includes(m) ? " · กระดาษ" : ""}</option>`).join("")}</select>
+    <div class="card mt"><div class="card-h"><div class="seg" id="abSeg"><button data-v="0" class="${S.abDone ? "" : "on"}">ยังไม่ตรวจ ${todo}</button><button data-v="1" class="${S.abDone ? "on" : ""}">ตรวจแล้ว ${allK.length - todo}</button></div>
+      <div class="fx-actions"><select class="inp" id="abK"><option value="">ขาดงาน + ไม่ได้รูดบัตร</option><option value="ab" ${S.abK === "ab" ? "selected" : ""}>ขาดงาน</option><option value="ns" ${S.abK === "ns" ? "selected" : ""}>ไม่ได้รูดบัตร${nsTodo ? ` (${nsTodo} ยังไม่ตรวจ)` : ""}</option></select><select class="inp" id="lm"><option value="">ทุกเดือน</option>${statYMs().map(m => `<option value="${m}" ${S.lm === m ? "selected" : ""}>${ymTH(m)}${pm.includes(m) ? " · กระดาษ" : ""}</option>`).join("")}</select>
         <select class="inp" id="dept"><option value="">ทุกแผนก</option>${depts.map(d => `<option ${S.dept === d ? "selected" : ""}>${esc(d)}</option>`).join("")}</select>
         <div class="search">${I.search}<input class="inp" id="q" placeholder="ค้นหารหัส / ชื่อ" value="${esc(S.q)}"></div></div></div>
       <div class="tbl-wrap tall"><table class="tbl"><thead><tr><th>พนักงาน</th><th>ช่วงวันที่</th><th class="r">วัน</th><th>${S.abDone ? "ผลการตรวจ" : "เป็นลาอะไร"}</th></tr></thead><tbody>
-      ${show.slice(0, 300).map(r => `<tr><td class="click" data-open="${esc(r.c)}" style="cursor:pointer">${who(r.c)}</td>
-        <td><b>${dTH(r.d1)}</b>${r.d2 !== r.d1 ? ` – ${dTH(r.d2)}` : ""}<div class="small muted">${r.n} วันที่ขาดใน TigerSoft</div></td><td class="r"><b>${num(r.days)}</b></td>
+      ${show.slice(0, 300).map(r => `<tr data-k="${esc(r.kind)}"><td class="click" data-open="${esc(r.c)}" style="cursor:pointer">${who(r.c)}</td>
+        <td><b>${dTH(r.d1)}</b>${r.d2 !== r.d1 ? ` – ${dTH(r.d2)}` : ""}<div class="small muted">${r.kind === B.NOSCAN ? `<span class="neg">ไม่ได้รูดบัตร</span> ${r.n} วัน${r.notes.length ? ` · ${[...new Set(r.notes)].join("/")}` : ""}` : `${r.n} วันที่ขาดใน TigerSoft`}</div></td><td class="r"><b>${num(r.days)}</b></td>
         <td>${r.done ? r.done.map(a => `<div>${kchip(a.kind, ` ${num(a.days)} วัน`)}${r.done.length > 1 ? ` <span class="small muted">${dTH(a.d_from.slice(0, 10))}${a.d_to.slice(0, 10) !== a.d_from.slice(0, 10) ? `–${dTH(a.d_to.slice(0, 10))}` : ""}</span>` : ""} <span class="small muted">${esc(a.by_name || "")}</span>${w ? ` <button class="btn btn-sm btn-ghost" data-undo="${a.id}">เลิกทำ</button>` : ""}</div>`).join("")
           : w ? `${r.part ? `<div class="small muted">ตรวจแล้วบางวัน: ${r.part.map(a => esc(a.kind.replace(/ \(.*\)$/, "")) + " " + dTH(a.d_from.slice(0, 10))).join(", ")} · ที่เหลือ:</div>` : ""}<div class="fx-actions"><button class="btn btn-sm btn-g" data-q="${esc(B.WORKED)}" data-r="${esc(r.key)}" title="มีใบลงเวลากระดาษ — วันนั้นมาทำงาน ไม่นับขาด">✓ มาทำงาน</button><button class="btn btn-sm" data-q="${esc(B.DAYOFF)}" data-r="${esc(r.key)}" title="วันหยุดตามรอบกะ — TigerSoft ยังไม่ตั้งกะจึงขึ้นขาดงาน ไม่นับ">กะหยุด</button>${QUICK.map(k => `<button class="btn btn-sm" data-q="${esc(k)}" data-r="${esc(r.key)}">${esc(k.replace(/^ลา/, ""))}</button>`).join("")}
-            <button class="btn btn-sm" data-more="${esc(r.key)}">อื่น ๆ…</button><button class="btn btn-sm btn-ghost neg" data-q="${B.ABSENT}" data-r="${esc(r.key)}">ขาดจริง</button></div>` : `<span class="muted small">ยังไม่ตรวจ</span>`}</td></tr>`).join("")
-        || `<tr><td colspan="4" class="empty">${S.abDone ? "ยังไม่มีที่ตรวจแล้ว" : "ไม่มีวันขาดงานที่ต้องตรวจ 🎉"}</td></tr>`}</tbody></table></div>
-      <div class="card-b small muted">${show.length} ช่วง${show.length > 300 ? " (แสดง 300 แรก)" : ""} · ช่วง = วันขาดที่ติดกัน (ห่างไม่เกิน 3 วัน) แยกเดือน · ถ้าในช่วงมีทั้งมาทำงาน/ลาคนละแบบ ใช้ “อื่น ๆ…” แก้วันที่ทีละส่วน หรือบันทึกในหน้ารายคน · ขาดจริง = นับหักเต็มวัน</div></div>`);
+            <button class="btn btn-sm" data-more="${esc(r.key)}">อื่น ๆ…</button><button class="btn btn-sm btn-ghost neg" data-q="${esc(r.kind)}" data-r="${esc(r.key)}">${r.kind === B.NOSCAN ? "หักจริง" : "ขาดจริง"}</button></div>` : `<span class="muted small">ยังไม่ตรวจ</span>`}</td></tr>`).join("")
+        || `<tr><td colspan="4" class="empty">${S.abDone ? "ยังไม่มีที่ตรวจแล้ว" : "ไม่มีวันขาดงาน / ไม่ได้รูดบัตรที่ต้องตรวจ 🎉"}</td></tr>`}</tbody></table></div>
+      <div class="card-b small muted">${show.length} ช่วง${show.length > 300 ? " (แสดง 300 แรก)" : ""} · ช่วง = วันขาดที่ติดกัน (ห่างไม่เกิน 3 วัน) แยกเดือน · ไม่ได้รูดบัตร = รวมเฉพาะวันติดกัน · ถ้าในช่วงมีทั้งมาทำงาน/ลาคนละแบบ ใช้ “อื่น ๆ…” แก้วันที่ทีละส่วน หรือบันทึกในหน้ารายคน · ขาดจริง = นับหักเต็มวัน · หักจริง = หักตามจำนวนวันที่ TigerSoft หัก</div></div>`);
   $("#abSeg").onclick = e => { const b = e.target.closest("button"); if (!b) return; S.abDone = b.dataset.v === "1"; absentPage(); };
+  $("#abK").onchange = e => { S.abK = e.target.value; absentPage(); };
   $("#lm").onchange = e => { S.lm = e.target.value; absentPage(); };
   $("#dept").onchange = e => { S.dept = e.target.value; absentPage(); };
   const qi = $("#q"); qi.oninput = () => { S.q = qi.value; clearTimeout(qi._t); qi._t = setTimeout(() => { absentPage(); const n = $("#q"); n.focus(); n.setSelectionRange(n.value.length, n.value.length); }, 250); };
   document.querySelectorAll("[data-q]").forEach(b => b.onclick = async () => {
     const [c, d1, d2, days] = b.dataset.r.split("|"); b.closest("td").querySelectorAll("button").forEach(x => { x.disabled = true; });
-    const k = b.dataset.q, note = k === B.ABSENT ? "ตรวจแล้ว: ขาดงานจริง" : k === B.WORKED ? "ใบลงเวลากระดาษ — มาทำงาน (TigerSoft ขึ้นขาดงาน)" : k === B.DAYOFF ? "วันหยุดตามรอบกะ (TigerSoft ยังไม่ตั้งกะ)" : "ใบลากระดาษ (TigerSoft ขึ้นขาดงาน)";
+    const k = b.dataset.q, src = b.closest("tr").dataset.k === B.NOSCAN ? "ไม่ได้รูดบัตร" : "ขาดงาน";
+    const note = k === B.ABSENT ? "ตรวจแล้ว: ขาดงานจริง" : k === B.NOSCAN ? "ตรวจแล้ว: ไม่ได้รูดบัตร ไม่มีหลักฐาน หักจริง" : k === B.WORKED ? `ใบลงเวลากระดาษ — มาทำงาน (TigerSoft ขึ้น${src})` : k === B.DAYOFF ? `วันหยุดตามรอบกะ (TigerSoft ยังไม่ตั้งกะ)` : `ใบลากระดาษ (TigerSoft ขึ้น${src})`;
     try { await rpc("bonus_adj_save", { p_row: { emp_code: c, d_from: d1, d_to: d2, kind: k, days, note } }); await reload(false); }
     catch (err) { toast(err.message, "error"); absentPage(); }
   });
-  document.querySelectorAll("[data-more]").forEach(b => b.onclick = () => { const [c, d1, d2, days] = b.dataset.more.split("|"); adjForm(c, null, { d_from: d1, d_to: d2, days, note: "ใบลากระดาษ (TigerSoft ขึ้นขาดงาน)" }); });
+  document.querySelectorAll("[data-more]").forEach(b => b.onclick = () => { const [c, d1, d2, days] = b.dataset.more.split("|"); adjForm(c, null, { d_from: d1, d_to: d2, days, note: `ใบลากระดาษ (TigerSoft ขึ้น${b.closest("tr").dataset.k === B.NOSCAN ? "ไม่ได้รูดบัตร" : "ขาดงาน"})` }); });
   document.querySelectorAll("[data-undo]").forEach(b => b.onclick = async () => { try { await rpc("bonus_adj_delete", { p_id: +b.dataset.undo }); await reload(false); } catch (err) { toast(err.message, "error"); } });
 }
 
