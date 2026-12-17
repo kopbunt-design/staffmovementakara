@@ -107,5 +107,5 @@ eq([tm.code, tm.agg.late_n, tm.agg.late_min, tm.events], ["AKR001", 1, 12, [{ d:
       M.levelAt({ job_level: "M1" }, [{ ...mv[0], org_to: { job_level: "M1", _pending: true } }], "2026-11-30")], ["S3", "M1", "M1"], "ระดับ ณ 30 พ.ย.");
   const rr = M.compute({ emps: [{ emp_code: "X", join_date: "2020-01-01", job_level: "M1", salary: 50000 }], moves: mv,
     events: ev("ลากิจ", "2026-06-01", 2).map(x => ({ ...x, emp_code: "X" })) }).rows[0];
-  eq([rr.level, rr.M, rr.ded.total], ["S3", false, 2], "เลื่อน M 1 ธ.ค. ยังหักวันลา"); }
+  eq([rr.level, rr.M, rr.ded.total], ["M1", true, 0], "เลื่อน M 1 ธ.ค. ใช้เกณฑ์ M (user 2026-12-17)"); }
 console.log(F ? `ผ่าน ${P} ไม่ผ่าน ${F}` : `ผ่านทั้งหมด ${P} เคส`);

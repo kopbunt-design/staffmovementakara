@@ -245,7 +245,8 @@ export function compute({ emps = [], moves = [], events = [], adj = [], types = 
     let why = eligibility(e, mvBy.get(code) || [], P);
     if (ov.elig === "yes") why = []; else if (ov.elig === "no") why = [ov.note || "HR กำหนดว่าไม่มีสิทธิ์"];
     const worked = workedDays(e.join_date, P);
-    const level = levelAt(e, mvBy.get(code), P.stat_to);
+    // ระดับปัจจุบันในทะเบียน (user 2026-12-17: หัวหน้าให้คนที่เลื่อนเป็น M วันที่ 1 ธ.ค. ใช้เกณฑ์ M — ยกเลิกกติกา 2026-12-03 ที่ดูระดับ ณ 30 พ.ย.) · levelAt เก็บไว้เผื่อใช้
+    const level = str(e.job_level);
     const dd = deductions({ events: evBy.get(code) || [], adj: adjBy.get(code) || [], types, join: str(e.join_date).slice(0, 10) || null, level, offMonths }, P);
     const eligibleDays = Math.max(0, round2(worked - dd.total));
     const m = e.salary != null ? money(e.salary, eligibleDays, worked, P) : null;
