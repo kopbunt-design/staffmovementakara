@@ -281,6 +281,10 @@ import `js/app.js`. HR app `navigate("bonus")` redirects there (menu under เ�
   (`types` kind→weight, `params:<year>`, `ovr:<year>`), `bonus_log`. Upload is sent in chunks of 60 people (`p_first`/`p_last`).
   Perms seeded once: `page.bonus` (← page.payroll), `data.bonus.write` (← data.payroll.write); salaries only come with
   `field.salary.read` (returned by `bonus_data`, never read from `employees` in the page).
+  **Salary base comes from HR's Excel** (user 2026-12-17: the register has almost no salaries): import page card "เงินเดือนฐานโบนัส"
+  reads columns Emp. Code + Salary ("รายชื่อพนักงานได้รับ Bonus_<year>.xlsx") → `bonus_salary_save` (needs data.bonus.write + field.salary.read)
+  → `bonus_settings` `sal:<year>` (overlays `employees.salary`, register untouched; re-upload replaces the set; log has no amounts).
+  Page warns about eligible people without a salary (their amounts are 0).
 - Early 2026 (before TigerSoft): time exists in TigerSoft but leave was on paper and shifts weren't set (user) — HR enters
   paper leave per person in the drawer, or on `#/absent` "ตรวจวันขาดงาน" (user 2026-11-25): TigerSoft "ขาดงาน" days in the
   stat window are grouped into runs (gap ≤ 3 days, never across a month — user 2026-12-11: paper time sheets come per month) and HR clicks what the paper leave was (ลาป่วย/ลากิจ/ลาพักร้อน/ลาหยุดชดเชย,

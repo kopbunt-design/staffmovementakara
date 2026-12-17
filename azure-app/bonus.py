@@ -8,6 +8,7 @@ Akara Bonus — สรุปการลา/เวลา และคำนว�
   bonus_adj     ใบลา/การแก้ที่ HR บันทึกเอง (ช่วงวันที่ → แทนที่ข้อมูล TigerSoft ช่วงนั้น) เช่น ใบลากระดาษช่วงก่อนใช้ TigerSoft
   bonus_months  เดือนที่นำเข้าแล้ว + ปิดการนับ "ขาดงาน" ของเดือนที่ยังไม่ได้ตั้งกะ
   bonus_settings ประเภทการลา→น้ำหนัก (types) · ตัวเลขประกาศ (params:<ปี>) · กำหนดสิทธิ์รายคน (ovr:<ปี>)
+                 · เงินเดือนฐานโบนัสจากไฟล์ (sal:<ปี> ทับ employees.salary · salmeta:<ปี>)
 สิทธิ์: page.bonus = ดูสรุปลา/เวลา · data.bonus.write = นำเข้า/แก้ · เงินรายคนต้องมี field.salary.read เพิ่ม
 """
 from __future__ import annotations
@@ -155,9 +156,39 @@ def bonus_data(r, p_year=None):
            "events": r.rows(None, "SELECT emp_code, d, kind, days FROM dbo.bonus_events WHERE ym LIKE ?", f"{y}-%"),
            "agg": r.rows(None, "SELECT ym, emp_code, name, late_n, late_min, early_n, early_min, work_days FROM dbo.bonus_cal WHERE ym LIKE ?", f"{y}-%"),
            "adj": r.rows(None, "SELECT * FROM dbo.bonus_adj WHERE yr = ? ORDER BY d_from", y)}
+    out["salmeta"] = _get(r, f"salmeta:{y}", None)       # ไฟล์เงินเดือนฐานโบนัสที่อัปโหลด (ไม่มียอดเงิน)
     if money:
         out["salary"] = {x["emp_code"]: x["salary"] for x in r.rows(None, "SELECT emp_code, salary FROM dbo.employees WHERE salary IS NOT NULL")}
+        out["salary"].update(_get(r, f"sal:{y}", {}))       # ไฟล์ของปีนั้นทับทะเบียน (user 2026-12-17)
     return out
+
+
+@fn
+def bonus_salary_save(r, p_year, p_rows, p_file=None):
+    """เงินเดือนฐานโบนัส ณ วันที่ฐาน (1 ธ.ค.) จากไฟล์ Excel ของ HR — เก็บแยกต่อปี ไม่แก้ทะเบียนพนักงาน · อัปโหลดใหม่ = แทนที่ทั้งชุด
+       (user 2026-12-17: ทะเบียนไม่มีเงินเดือน) · ประวัติไม่บันทึกยอดเงิน"""
+    _need(r, "page.bonus", "data.bonus.write", "field.salary.read")
+    y = _year(p_year)
+    if not isinstance(p_rows, list) or not p_rows:
+        raise E("ไม่มีข้อมูลเงินเดือนในไฟล์")
+    if len(p_rows) > 5000:
+        raise E("ข้อมูลมากเกินไป")
+    out = {}
+    for x in p_rows:
+        code = (_s((x or {}).get("code"), 40) or "").upper()
+        try:
+            v = round(float((x or {}).get("salary")), 2)
+        except (TypeError, ValueError):
+            raise E(f"เงินเดือนไม่ถูกต้อง: {code}")
+        if not code or not 0 < v < 10_000_000:
+            raise E(f"เงินเดือนไม่ถูกต้อง: {code or '-'}")
+        out[code] = v
+    r.lock(f"bonus_salary:{y}")
+    _put(r, f"sal:{y}", out)
+    meta = {"n": len(out), "file": _s(p_file, 300), "by": _me(r), "at": _now()}
+    _put(r, f"salmeta:{y}", meta)
+    _log(r, None, "salary", f"อัปโหลดเงินเดือนฐานโบนัสปี {y}: {len(out)} คน" + (f" · {meta['file']}" if meta["file"] else ""))
+    return meta
 
 
 @fn

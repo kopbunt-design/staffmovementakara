@@ -157,6 +157,7 @@ function overview() {
         <div class="hero-tile"><div class="l">กองเงินจัดสรรพิเศษ</div><div class="v gold">${money ? bahtM(R.pool) : "—"}</div></div>
         <div class="hero-tile"><div class="l">ได้คนละ (${R.nShare} คน ไม่รวม M)</div><div class="v em">${money ? baht(R.per) : "—"}</div></div></div>
       <div class="formula"><span>โบนัส = เงินเดือน × <b>${P.mult}</b> × วันที่มีสิทธิ ÷ 365</span><span>เงินพิเศษ = <b>${baht(P.special).replace(".00", "")}</b> × วันที่มีสิทธิ ÷ 365</span><span>เงินจัดสรร = ยอดที่ถูกปรับลดรวม ÷ ผู้มีสิทธิ (ไม่รวม M)</span></div></div>
+    ${money && ok.some(r => !(+S.D.salary?.[r.code] > 0)) ? `<div class="notice gold mt">${I.warn}<div><b>มีสิทธิ์แต่ยังไม่มีเงินเดือน ${ok.filter(r => !(+S.D.salary?.[r.code] > 0)).length} คน</b> — ยอดเงินของคนกลุ่มนี้เป็น 0 · <a href="#/import">อัปโหลดไฟล์เงินเดือนฐานโบนัส</a></div></div>` : ""}
     ${!money ? `<div class="notice mt">${I.info}<div>ยอดเงินรายคนต้องใช้สิทธิ์ “ดูเงินเดือน” (field.salary.read) — บัญชีนี้เห็นเฉพาะจำนวนวัน</div></div>` : ""}
     <div class="card mt"><div class="card-h"><div><div class="card-t">${I.cal}ข้อมูลเวลาที่นำเข้าแล้ว</div><div class="card-s">ช่วงเก็บสถิติ ${ymTH(P.stat_from.slice(0, 7))} – ${ymTH(P.stat_to.slice(0, 7))} · กดเดือนเพื่อไปหน้านำเข้า</div></div></div>
       <div class="card-b"><div class="mstrip">${yms().map(m => { const x = imp.get(m), inS = statYMs().includes(m);
@@ -504,6 +505,7 @@ function importPage() {
   render(`${head("ข้อมูล", "นำเข้าเวลา TigerSoft", "รายงาน “ข้อมูลหลังประมวล / รายงานแยกตามพนักงาน แบบที่ 1” ไฟล์ .xls ดิบจาก TigerSoft (หรือไฟล์ Cleaned ที่มีชีต Clean_Data) · เลือกได้หลายไฟล์ · นำเข้าเดือนเดิมซ้ำ = แทนที่ทั้งเดือน")}
     ${w ? `<label class="drop" id="drop"><div class="ico ico-blue">${I.up}</div><div><b>ลากไฟล์มาวาง หรือกดเลือก</b><span class="muted">อ่านในเบราว์เซอร์ ส่งขึ้นเฉพาะข้อมูลเวลา/การลารายคน</span></div><input type="file" id="file" multiple accept=".xls,.xlsx" hidden></label>` : ""}
     <div id="impPrev"></div>
+    ${salCard()}
     <div class="card mt"><div class="card-h"><div><div class="card-t">เดือนที่นำเข้าแล้ว · ${S.year + 543}</div><div class="card-s">ช่วงก่อนตั้งกะใน TigerSoft ระบบอาจขึ้น “ขาดงาน” ทั้งที่มาทำงาน → ปิดการนับขาดงานของเดือนนั้น แล้วบันทึกขาดงานจริงเป็นใบลารายคน</div></div></div>
       <div class="tbl-wrap"><table class="tbl"><thead><tr><th>เดือน</th><th class="r">คน</th><th class="r">ลา/ขาด</th><th class="r">ขาดงาน (คน-วัน)</th><th>ไฟล์</th><th>นับขาดงานจากไฟล์</th>${w ? "<th></th>" : ""}</tr></thead><tbody>
       ${yms().map(m => { const x = imp.get(m); if (!x) return `<tr><td><b>${ymTH(m)}</b></td><td colspan="${w ? 6 : 5}" class="muted small">${statYMs().includes(m) ? "ยังไม่ได้นำเข้า" : "นอกช่วงเก็บสถิติ"}</td></tr>`;
@@ -525,6 +527,49 @@ function importPage() {
   document.querySelectorAll("[data-del]").forEach(b => b.onclick = async () => { if (!confirm(`ลบข้อมูลเวลา ${ymTH(b.dataset.del)} ทั้งเดือน?`)) return;
     try { await rpc("bonus_month_delete", { p_ym: b.dataset.del }); toast("ลบแล้ว", "success"); await reload(false); } catch (err) { toast(err.message, "error"); } });
   if (S.imp) drawImp();
+  wireSal();
+}
+// ---------------------------------------------------------------- เงินเดือนฐานโบนัส (ไฟล์ Excel ของ HR · user 2026-12-17: ทะเบียนไม่มีเงินเดือน)
+function salCard() {
+  if (!S.D.can_money) return "";
+  const m = S.D.salmeta, w = S.D.can_write, sal = S.D.salary || {};
+  const okNo = S.R.rows.filter(r => r.ok && !(+sal[r.code] > 0));
+  return `<div class="card mt"><div class="card-h"><div><div class="card-t">${I.coin}เงินเดือนฐานโบนัส · ณ ${dTH(S.P.base_date)}</div>
+      <div class="card-s">${m ? `ไฟล์ล่าสุด ${esc(m.file || "")} · ${m.n} คน · ${esc(m.by || "")} ${dTH(String(m.at || "").slice(0, 10))}` : "ยังไม่ได้อัปโหลด — ใช้เงินเดือนในทะเบียน (ส่วนใหญ่ว่าง)"}
+        ${okNo.length ? ` · <span class="neg">มีสิทธิ์แต่ไม่มีเงินเดือน ${okNo.length} คน</span>` : ""}</div></div>
+      ${w ? `<div class="fx-actions"><label class="btn ${m ? "" : "btn-p"}">${I.up}${m ? "อัปโหลดใหม่ (แทนที่ทั้งชุด)" : "อัปโหลดไฟล์เงินเดือน"}<input type="file" id="salFile" accept=".xls,.xlsx" hidden></label></div>` : ""}</div>
+    <div id="salPrev"></div>
+    ${okNo.length ? `<div class="card-b small"><b>มีสิทธิ์แต่ไม่มีเงินเดือน:</b> ${okNo.slice(0, 30).map(r => `<a href="#" data-open="${r.code}">${esc(r.code)} ${esc(nameOf(r.code))}</a>`).join(" · ")}${okNo.length > 30 ? ` … อีก ${okNo.length - 30}` : ""}</div>` : ""}</div>`;
+}
+function wireSal() {
+  const f = $("#salFile"); if (!f) return;
+  f.onchange = async () => {
+    const file = f.files[0]; if (!file) return;
+    const box = $("#salPrev");
+    try {
+      const wb = XLSX.read(await file.arrayBuffer(), { type: "array" });
+      const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, raw: true, defval: null });
+      const hi = rows.findIndex(r => r.some(c => /emp\.?\s*code|รหัสพนักงาน/i.test(String(c ?? ""))) && r.some(c => /salary|เงินเดือน/i.test(String(c ?? ""))));
+      if (hi < 0) throw new Error("ไม่พบหัวคอลัมน์ “Emp. Code” และ “Salary” ในชีตแรก");
+      const H = rows[hi].map(c => String(c ?? "")), ci = H.findIndex(c => /emp\.?\s*code|รหัสพนักงาน/i.test(c)), si = H.findIndex(c => /salary|เงินเดือน/i.test(c));
+      const got = new Map(), bad = [];
+      for (const r of rows.slice(hi + 1)) { const code = String(r[ci] ?? "").trim().toUpperCase(); if (!code) continue;
+        const v = typeof r[si] === "number" ? r[si] : parseFloat(String(r[si] ?? "").replace(/,/g, ""));
+        if (v > 0) got.set(code, v); else bad.push(code); }
+      const notReg = [...got.keys()].filter(c => !S.E.has(c)), okNo = S.R.rows.filter(r => r.ok && !got.has(r.code)), noOk = [...got.keys()].filter(c => S.E.has(c) && !S.RB.get(c)?.ok);
+      box.innerHTML = `<div class="card-b"><div class="notice">${I.info}<div><b>${esc(file.name)}</b> · พบเงินเดือน ${got.size} คน
+          ${bad.length ? `<br><span class="neg">ไม่มีเงินเดือน/ไม่ใช่ตัวเลข ${bad.length} แถว: ${bad.slice(0, 15).map(esc).join(", ")}</span>` : ""}
+          ${notReg.length ? `<br>ไม่อยู่ในทะเบียน ${notReg.length}: ${notReg.slice(0, 15).map(esc).join(", ")}` : ""}
+          ${okNo.length ? `<br><span class="neg">ระบบให้มีสิทธิ์แต่ไม่มีในไฟล์ ${okNo.length}: ${okNo.slice(0, 15).map(r => esc(r.code + " " + nameOf(r.code))).join(", ")}</span>` : ""}
+          ${noOk.length ? `<br>มีในไฟล์แต่ระบบให้ไม่มีสิทธิ์ ${noOk.length}: ${noOk.slice(0, 15).map(c => esc(c + " " + nameOf(c))).join(", ")}` : ""}</div></div>
+        <div class="fx-actions mt"><button class="btn" id="salX">ยกเลิก</button><button class="btn btn-p" id="salGo">${I.save}บันทึกเงินเดือน ${got.size} คน</button></div></div>`;
+      $("#salX").onclick = () => { box.innerHTML = ""; f.value = ""; };
+      $("#salGo").onclick = async () => { const b = $("#salGo"); b.disabled = true;
+        try { await rpc("bonus_salary_save", { p_year: S.year, p_file: file.name, p_rows: [...got].map(([code, salary]) => ({ code, salary })) });
+          toast(`บันทึกเงินเดือน ${got.size} คนแล้ว`, "success"); await reload(false); } catch (e) { toast(e.message, "error"); b.disabled = false; } };
+      wire(box);
+    } catch (e) { box.innerHTML = `<div class="card-b neg">${esc(e.message)}</div>`; }
+  };
 }
 async function readFiles(files) {
   if (!files.length) return;
