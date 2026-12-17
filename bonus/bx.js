@@ -123,6 +123,7 @@ function route() {
   badge();
   ({ overview, people, absent: absentPage, leave: leavePage, time: timePage, import: importPage, types: typesPage, rules: rulesPage, log: logPage }[r] || overview)();
   window.scrollTo(0, 0);
+  if (location.hash === "#/import/sal") $("#salCard")?.scrollIntoView({ block: "start" });
 }
 function badge() {
   const a = alerts();
@@ -146,7 +147,7 @@ function overview() {
   for (const r of ok) for (const l of r.ded.lines) { const o = byK.get(l.kind) || byK.set(l.kind, { kind: l.kind, days: 0, ded: 0, cls: l.cls }).get(l.kind); o.days += l.days; o.ded += r.ded.exempt ? 0 : l.ded; }
   const ks = [...byK.values()].sort((x, y) => y.days - x.days).slice(0, 12), kmax = Math.max(1, ...ks.map(k => k.days));
   render(`${head(`ประกาศ ${esc(P.doc_no || "HR-152-2026")}`, `โบนัสประจำปี ${S.year + 543}`, `เก็บสถิติ ${dTH(P.stat_from)} – ${dTH(P.stat_to)} · จ่าย ${dTH(P.pay_date)} · ฐาน = เงินเดือน ณ ${dTH(P.base_date)}`,
-      `${money ? `<button class="btn" id="bXl">${I.dl}Excel สำหรับ Payroll</button>` : ""}<a class="btn btn-p" href="#/import">${I.up}นำเข้าเวลา</a>`)}
+      `${money && S.D.can_write ? `<a class="btn" href="#/import/sal">${I.coin}เงินเดือนฐานโบนัส</a>` : ""}${money ? `<button class="btn" id="bXl">${I.dl}Excel สำหรับ Payroll</button>` : ""}<a class="btn btn-p" href="#/import">${I.up}นำเข้าเวลา</a>`)}
     <div class="hero bx"><div class="hero-top"><div><div class="hero-l">${money ? "ยอดจ่ายรวม (โบนัส + เงินพิเศษ + เงินจัดสรรพิเศษ)" : "ผู้มีสิทธิ์ได้รับโบนัส"}</div>
       <div class="hero-v">${money ? `${baht(total)}<small>บาท</small>` : `${ok.length}<small>คน</small>`}</div>
       <div class="hero-l">${ok.length} คนมีสิทธิ์ · ${cut.length} คนถูกปรับลดรวม ${num(dedDays)} วัน · ${R.rows.length - ok.length} คนไม่มีสิทธิ์</div></div>
@@ -534,7 +535,7 @@ function salCard() {
   if (!S.D.can_money) return "";
   const m = S.D.salmeta, w = S.D.can_write, sal = S.D.salary || {};
   const okNo = S.R.rows.filter(r => r.ok && !(+sal[r.code] > 0));
-  return `<div class="card mt"><div class="card-h"><div><div class="card-t">${I.coin}เงินเดือนฐานโบนัส · ณ ${dTH(S.P.base_date)}</div>
+  return `<div class="card mt" id="salCard"><div class="card-h"><div><div class="card-t">${I.coin}เงินเดือนฐานโบนัส · ณ ${dTH(S.P.base_date)}</div>
       <div class="card-s">${m ? `ไฟล์ล่าสุด ${esc(m.file || "")} · ${m.n} คน · ${esc(m.by || "")} ${dTH(String(m.at || "").slice(0, 10))}` : "ยังไม่ได้อัปโหลด — ใช้เงินเดือนในทะเบียน (ส่วนใหญ่ว่าง)"}
         ${okNo.length ? ` · <span class="neg">มีสิทธิ์แต่ไม่มีเงินเดือน ${okNo.length} คน</span>` : ""}</div></div>
       ${w ? `<div class="fx-actions"><label class="btn ${m ? "" : "btn-p"}">${I.up}${m ? "อัปโหลดใหม่ (แทนที่ทั้งชุด)" : "อัปโหลดไฟล์เงินเดือน"}<input type="file" id="salFile" accept=".xls,.xlsx" hidden></label></div>` : ""}</div>
