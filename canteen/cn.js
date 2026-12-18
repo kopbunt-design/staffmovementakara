@@ -166,10 +166,10 @@ function entryForm() {
   return `<div class="seg" id="eSeg">${[["forgot", "ลืมบัตร"], ["visit", "ผู้ติดต่อ"], ["group", "รับแทนเป็นกลุ่ม"]].map(([k, l]) => `<button data-t="${k}" class="${t === k ? "on" : ""}">${l}</button>`).join("")}</div>
     <div class="entry" style="margin-top:12px"><label class="fld"><span>กล่อง</span><select class="inp" id="eBox">${Object.keys(C.BOXES).map(b => `<option value="${b}" ${S.ebox === b ? "selected" : ""}>${esc(boxLabel(b))}</option>`).join("")}</select></label>
     ${t === "forgot" ? `<label class="fld"><span>รหัสหรือชื่อที่เขียน (เช่น 1167 / SUB861 / สมชาย / Somchai)</span><input class="inp" id="eCode" autocomplete="off" placeholder="พิมพ์รหัสหรือชื่อ แล้ว Enter"></label>`
-      : `<label class="fld"><span>${t === "visit" ? "ชื่อ / บริษัท / เลขบัตรผู้ติดต่อ" : "รายการ (เช่น กะเช้า Processing · ผู้รับ สมพงษ์)"}</span><input class="inp" id="eName" autocomplete="off"></label>`}
+      : `<label class="fld"><span>${t === "visit" ? "ชื่อ / บริษัท / เลขบัตรผู้ติดต่อ" : "รายการ — พิมพ์ชื่อหรือรหัสผู้รับเพื่อค้น (เช่น กะเช้า Processing · ผู้รับ สมพงษ์)"}</span><input class="inp" id="eName" autocomplete="off"></label>`}
     <div style="display:flex;gap:8px;align-items:end">${t !== "forgot" ? `<label class="fld" style="width:90px"><span>จำนวน</span><input class="inp" id="eCnt" type="number" min="1" value="1"></label>` : ""}
       <button class="btn btn-p" id="eAdd">เพิ่ม</button></div></div>
-    ${t === "forgot" ? `<div class="cands" id="eCands"></div>` : ""}`;
+    ${t !== "visit" ? `<div class="cands" id="eCands"></div>` : ""}`;
 }
 function checksHTML(c) {
   const row = (m, extra = "") => `<tr><td>${esc(boxLabel(m.box))}</td><td><b>${esc(m.reg_code || m.code || "")}</b> ${esc(regName(m))}</td><td>${extra}</td></tr>`;
@@ -230,7 +230,10 @@ function wireDay(st) {
     code.focus();
     code.oninput = () => { S.pick = null; showCands(); };
     code.onkeydown = e => { if (e.key === "Enter") { e.preventDefault(); addEntry(); } };
-  } else $("#eName").onkeydown = e => { if (e.key === "Enter") { e.preventDefault(); addEntry(); } };
+  } else {
+    $("#eName").onkeydown = e => { if (e.key === "Enter") { e.preventDefault(); addEntry(); } };
+    if (S.etype === "group") { $("#eName").focus(); $("#eName").oninput = groupCands; }
+  }
   $("#eAdd").onclick = addEntry;
 }
 function showCands() {
@@ -240,6 +243,16 @@ function showCands() {
     + (list.length > 1 && !S.pick ? `<span class="small muted" style="align-self:center">มีหลายคน — กดเลือกคนที่ตรงกับใบ</span>` : "")
     : `<span class="small" style="color:var(--amber-600)">ไม่พบในทะเบียน — Enter เพื่อบันทึกตามที่เขียน (นับ 1 มื้อ)</span>`;
   box.querySelectorAll("[data-c]").forEach(b => b.onclick = () => { S.pick = b.dataset.c; showCands(); $("#eCode").focus(); });
+}
+// รับแทนเป็นกลุ่ม: ค้นชื่อผู้รับจากคำหลัง "ผู้รับ" (หรือทั้งช่อง) — กดแล้วใส่ "ผู้รับ ชื่อ (รหัส)" แทนคำที่พิมพ์ · พิมพ์อิสระได้เหมือนเดิม (user 2026-12-18)
+function groupCands() {
+  const inp = $("#eName"), box = $("#eCands"), v = inp.value;
+  const m = v.match(/^(.*?)(?:ผู้รับ\s*)([^·]*)$/), head = m ? m[1] : "", q = (m ? m[2] : v).trim();
+  const list = q.length >= 2 ? C.resolveCode(q, S.ix).slice(0, 8) : [];
+  box.innerHTML = list.map(p => `<button class="cand ${p.left ? "left" : ""}" data-c="${esc(p.code)}"><b>${esc(p.code)}</b>${esc(p.name)}${p.dept ? ` · ${esc(p.dept)}` : ""}${p.left ? " · ออกแล้ว" : ""}</button>`).join("");
+  box.querySelectorAll("[data-c]").forEach(b => b.onclick = () => { const p = S.ix.byCode.get(b.dataset.c);
+    const pre = m ? head : "", dept = p.dept && !pre.includes(p.dept) ? `${p.dept} · ` : "";
+    inp.value = `${pre || dept}ผู้รับ ${p.name} (${p.code})`; box.innerHTML = ""; inp.focus(); });
 }
 async function addEntry() {
   const box = $("#eBox").value, t = S.etype;
