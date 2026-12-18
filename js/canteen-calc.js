@@ -94,7 +94,7 @@ export function resolveCode(input, ix) {
   if (!raw) return [];
   if (ix.byCode.has(raw)) return [ix.byCode.get(raw)];
   const digits = raw.replace(/^(AKR|SUB)/, "");
-  if (!/^\d{1,8}$/.test(digits)) return [];
+  if (!/^\d{1,8}$/.test(digits)) return /^(AKR|SUB)?\d*$/.test(raw) ? [] : byNameSearch(input, ix);
   const want = raw.startsWith("AKR") ? "akr" : raw.startsWith("SUB") ? "sub" : null, out = new Set();
   const n4 = digits.padStart(4, "0");
   for (const p of ix.list) {
@@ -107,6 +107,20 @@ export function resolveCode(input, ix) {
   const list = [...out];
   // คนที่ยังทำงานอยู่มาก่อน
   return list.sort((a, b) => (a.left ? 1 : 0) - (b.left ? 1 : 0));
+}
+
+// ค้นจากชื่อ ไทยหรืออังกฤษ (user 2026-12-18: ใบลงชื่อบางคนเขียนชื่อมา) · ทุกคำที่พิมพ์ต้องอยู่ในชื่อ · คนที่ยังทำงานและขึ้นต้นตรงมาก่อน
+export function byNameSearch(input, ix, max = 8) {
+  const toks = normName(input).split(" ").filter(Boolean);
+  if (!toks.length || toks.join("").length < 2) return [];
+  const out = [];
+  for (const p of ix.list) {
+    const ns = [normName(p.name), normName(p.name_en)].filter(Boolean);
+    const hit = ns.find(n => toks.every(t => n.includes(t)));
+    if (hit) out.push({ p, start: ns.some(n => n.startsWith(toks[0]) || n.includes(" " + toks[0])) ? 0 : 1 });
+  }
+  return out.sort((a, b) => (a.p.left ? 1 : 0) - (b.p.left ? 1 : 0) || a.start - b.start || String(a.p.name).localeCompare(String(b.p.name), "th"))
+    .slice(0, max).map(x => x.p);
 }
 
 // ---------------------------------------------------------------- สรุปยอดของหน่วย (หนึ่งใบแจ้งยอด)

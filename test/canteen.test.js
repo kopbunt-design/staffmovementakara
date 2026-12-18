@@ -43,6 +43,11 @@ eq(M.resolveCode("SUB861", ix).map(p => p.code), ["SUB861"], "เขียน SU
 eq(M.resolveCode("akr861", ix).map(p => p.code), ["AKR23020861", "AKR19010861"], "AKR นำหน้า = เฉพาะพนักงาน");
 eq(M.resolveCode("9445", ix).map(p => p.code), ["SUB1949"], "เลข AC ของ SUB");
 eq(M.resolveCode("abc", ix), [], "อ่านไม่ออก");
+eq(M.resolveCode("ใกล้รุ่ง", ix).map(p => p.code), ["AKR24051167"], "พิมพ์ชื่อไทย");
+eq(M.resolveCode("klai", ix).map(p => p.code), ["AKR24051167"], "พิมพ์ชื่ออังกฤษบางส่วน");
+eq(M.resolveCode("พงษ์ ชัย", ix).map(p => p.code), ["AKR23020861"], "ชื่อ + นามสกุลบางส่วน");
+eq(M.resolveCode("intira", ix).map(p => p.code), ["SUB1949"], "SUB พิมพ์ชื่อได้");
+eq(M.resolveCode("ก", ix), [], "ตัวเดียวยังไม่ค้น");
 
 // ---- บรรทัดในใบ: แตะซ้ำนับตาม billed (ค่าเริ่มต้น 1) · ผู้ติดต่อนับทุกครั้ง · ยกยอด
 const meals = [

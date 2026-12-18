@@ -130,7 +130,7 @@ async function dayPage() {
       <button class="btn" id="bSend" ${signedAll.length ? "" : "disabled"}>${I.send}${S.D.link?.sent_at ? "ส่งสหกรณ์อีกครั้ง" : "ส่งสหกรณ์"}</button></div>
       ${S.D.link ? `<div class="linkbox">${I.info}<span style="flex:1">ลิงก์สำหรับสหกรณ์: <a href="${esc(S.D.link.url)}" target="_blank">${esc(S.D.link.url)}</a></span><button class="btn btn-sm" id="bCopy">${I.copy}คัดลอก</button></div>` : ""}` : ""}
     <div class="two mt">
-      <div class="card"><div class="card-h"><div><div class="card-t">${I.pen}ใบลงชื่อ</div><div class="card-s">ลืมบัตร: พิมพ์เลขที่เขียนมา (4 ตัวท้ายก็ได้) แล้ว Enter · ผู้ติดต่อ/รับแทนกลุ่ม: ชื่อ + จำนวน</div></div></div>
+      <div class="card"><div class="card-h"><div><div class="card-t">${I.pen}ใบลงชื่อ</div><div class="card-s">ลืมบัตร: พิมพ์เลขที่เขียนมา (4 ตัวท้ายก็ได้) หรือชื่อ แล้ว Enter · ผู้ติดต่อ/รับแทนกลุ่ม: ชื่อ + จำนวน</div></div></div>
         <div class="card-b">${W() ? entryForm() : ""}
           <div class="tbl-wrap" style="margin-top:12px"><table class="tbl"><thead><tr><th>กล่อง</th><th>ประเภท</th><th>รหัส / รายการ</th><th class="r">มื้อ</th><th></th></tr></thead><tbody>
           ${sheet.map(m => `<tr class="${m.billed ? "" : "zero"}"><td>${esc(boxLabel(m.box))}</td><td>${tag(m.cat)}</td><td><b>${esc(m.code || "")}</b> ${esc(regName(m))}${m.note ? `<div class="small muted">${esc(m.note)}</div>` : ""}</td>
@@ -165,7 +165,7 @@ function entryForm() {
   const t = S.etype;
   return `<div class="seg" id="eSeg">${[["forgot", "ลืมบัตร"], ["visit", "ผู้ติดต่อ"], ["group", "รับแทนเป็นกลุ่ม"]].map(([k, l]) => `<button data-t="${k}" class="${t === k ? "on" : ""}">${l}</button>`).join("")}</div>
     <div class="entry" style="margin-top:12px"><label class="fld"><span>กล่อง</span><select class="inp" id="eBox">${Object.keys(C.BOXES).map(b => `<option value="${b}" ${S.ebox === b ? "selected" : ""}>${esc(boxLabel(b))}</option>`).join("")}</select></label>
-    ${t === "forgot" ? `<label class="fld"><span>รหัสที่เขียน (เช่น 1167 / SUB861 / AKR24051167)</span><input class="inp" id="eCode" autocomplete="off" placeholder="พิมพ์แล้ว Enter"></label>`
+    ${t === "forgot" ? `<label class="fld"><span>รหัสหรือชื่อที่เขียน (เช่น 1167 / SUB861 / สมชาย / Somchai)</span><input class="inp" id="eCode" autocomplete="off" placeholder="พิมพ์รหัสหรือชื่อ แล้ว Enter"></label>`
       : `<label class="fld"><span>${t === "visit" ? "ชื่อ / บริษัท / เลขบัตรผู้ติดต่อ" : "รายการ (เช่น กะเช้า Processing · ผู้รับ สมพงษ์)"}</span><input class="inp" id="eName" autocomplete="off"></label>`}
     <div style="display:flex;gap:8px;align-items:end">${t !== "forgot" ? `<label class="fld" style="width:90px"><span>จำนวน</span><input class="inp" id="eCnt" type="number" min="1" value="1"></label>` : ""}
       <button class="btn btn-p" id="eAdd">เพิ่ม</button></div></div>
@@ -237,7 +237,7 @@ function showCands() {
   const v = $("#eCode").value, list = C.resolveCode(v, S.ix).slice(0, 6), box = $("#eCands");
   if (!S.pick && list.length === 1) S.pick = list[0].code;
   box.innerHTML = !v.trim() ? "" : list.length ? list.map(p => `<button class="cand ${S.pick === p.code ? "on" : ""} ${p.left ? "left" : ""}" data-c="${esc(p.code)}"><b>${esc(p.code)}</b>${esc(p.name)}${p.dept ? ` · ${esc(p.dept)}` : ""}${p.left ? " · ออกแล้ว" : ""}</button>`).join("")
-    + (list.length > 1 && !S.pick ? `<span class="small muted" style="align-self:center">มีหลายคน — กดเลือกคนที่ตรงกับชื่อในใบ</span>` : "")
+    + (list.length > 1 && !S.pick ? `<span class="small muted" style="align-self:center">มีหลายคน — กดเลือกคนที่ตรงกับใบ</span>` : "")
     : `<span class="small" style="color:var(--amber-600)">ไม่พบในทะเบียน — Enter เพื่อบันทึกตามที่เขียน (นับ 1 มื้อ)</span>`;
   box.querySelectorAll("[data-c]").forEach(b => b.onclick = () => { S.pick = b.dataset.c; showCands(); $("#eCode").focus(); });
 }
