@@ -83,6 +83,10 @@ async function boot() {
       name_en: `${e.firstname_en || ""} ${e.lastname_en || ""}`.trim(), kind: /^SUB/i.test(e.emp_code) ? "sub" : "akr", dept: e.department,
       left: !!e.end_date && e.status !== "Active", left_on: e.end_date ? String(e.end_date).slice(0, 10) : null }))
       .concat(B.subs.map(s => ({ code: s.code, name: s.name, name_en: s.name, kind: "sub", ac: s.ac, dept: s.company, left: s.left, left_on: s.left_on })));
+    // ค่าจ้างเหมา 3% (บัตร SUB) — ไม่ซ้ำกับทะเบียน SUB/พนักงาน (user 2026-12-18)
+    const have = new Set(people.map(p => p.code));
+    for (const c of B.contract || []) if (c.code && !have.has(c.code))
+      people.push({ code: c.code, name: c.name, name_en: c.name_en || c.name, kind: /^AKR/.test(c.code) ? "akr" : "sub", dept: `${c.dept ? c.dept + " · " : ""}จ้างเหมา 3%`, left: c.left, left_on: c.left_on });
     S.ix = C.indexPeople(people);
   } catch (e) { render(`<div class="card card-b"><b>โหลดข้อมูลไม่สำเร็จ</b><p class="muted">${esc(e.message)}</p></div>`); return; }
   window.addEventListener("hashchange", route);

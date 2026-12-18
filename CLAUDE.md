@@ -317,6 +317,8 @@ the shop bills per period (1–15 / 16–end) from those. Must NOT import `js/ap
   already scanned that day is saved with 0 meals. Group pick-ups ("15+OT2=17") and visitors are typed as name + count.
 - Card codes can differ from the HR register (Oct 2025 joiners: card AKR2508131x, register AKR2510131x) — matched by English
   name (`mapCard`), listed under "ต้องตรวจ" so IT can fix the cards. Not-in-register SUBs are still counted.
+- **3% contract workers eat there too** (user 2026-12-18): `cn_boot` returns `contract` (contract_workers, SUB-coded cards, not in
+  sub_workers) and the page adds them to the people index (dept "… · จ้างเหมา 3%"); order links also suggest active ones of the group's departments.
 - **Afternoon / OT / night-shift ordering** (user 2026-11-26, replaces the LINE group "อาหารกะบ่าย"): order groups (`cn_groups`:
   Supply, Process, Gold Room… — `en_name` goes into the HRIN OT line) each get a permanent link `canteen/o.html?t=` (public
   `cn_order_link_get` / `cn_order_link_decide`, HR can rotate it). Coordinators pick a day (yesterday … +7), see the menu, type names

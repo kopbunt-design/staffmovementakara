@@ -245,6 +245,11 @@ def cn_boot(r):
     ms = r.rows(None, "SELECT mode FROM dbo.mail_settings WHERE id = 1")
     subs = r.rows(None, """SELECT w.sub_no, w.ac_no, w.first_name, w.last_name, w.status, w.left_on, c.name AS company
                            FROM dbo.sub_workers w LEFT JOIN dbo.sub_companies c ON c.id = w.company_id WHERE w.sub_no IS NOT NULL""")
+    # ค่าจ้างเหมา 3% (ที่ปรึกษา/ลูกจ้างชั่วคราว) ใช้บัตร SUB และทานที่โรงอาหารด้วย (user 2026-12-18)
+    try:
+        cts = r.rows(None, "SELECT worker_code, name_th, name_en, department, is_active, end_date FROM dbo.contract_workers WHERE worker_code IS NOT NULL")
+    except Exception:
+        cts = []
     last = {k[5:]: v for k, v in ((x["k"], _j(x["v"])) for x in r.rows(None, "SELECT k, v FROM dbo.cn_settings WHERE k LIKE 'last:%'"))}
     vend = r.rows(None, """SELECT v.id, v.code, v.name, COUNT(i.id) n FROM dbo.exp_vendors v LEFT JOIN dbo.exp_invoices i ON i.vendor_id = v.id
                            AND i.category = 'Canteen' WHERE v.is_active = 1 GROUP BY v.id, v.code, v.name""")
@@ -256,7 +261,10 @@ def cn_boot(r):
                    "has_sig": bool(s.get("signature_path"))},
             "subs": [{"code": x["sub_no"].upper(), "ac": x["ac_no"], "name": f"{x['first_name'] or ''} {x['last_name'] or ''}".strip(),
                       "company": x["company"], "left": x["status"] == "left", "left_on": str(x["left_on"])[:10] if x.get("left_on") else None}
-                     for x in subs]}
+                     for x in subs],
+            "contract": [{"code": x["worker_code"].strip().upper(), "name": x["name_th"] or x["name_en"] or "", "name_en": x["name_en"] or "",
+                          "dept": x["department"], "left": not x["is_active"] or bool(x["end_date"] and str(x["end_date"])[:10] < date.today().isoformat()),
+                          "left_on": str(x["end_date"])[:10] if x.get("end_date") else None} for x in cts]}
 
 
 @fn
@@ -987,6 +995,14 @@ def cn_order_link_get(r, p_token):
         ppl = [{"code": p["emp_code"], "name": f"{p['firstname_th'] or ''} {p['lastname_th'] or ''}".strip()}
                for p in r.rows(None, f"""SELECT emp_code, firstname_th, lastname_th FROM dbo.employees WHERE status = 'Active'
                                         AND (department IN ({marks}) OR section IN ({marks})) ORDER BY firstname_th""", *depts, *depts)]
+        try:    # ค่าจ้างเหมา 3% ของแผนกนั้นสั่งได้ด้วย (user 2026-12-18)
+            have = {p["code"] for p in ppl}
+            ppl += [{"code": p["worker_code"], "name": p["name_th"] or p["name_en"] or p["worker_code"]}
+                    for p in r.rows(None, f"""SELECT worker_code, name_th, name_en FROM dbo.contract_workers WHERE is_active = 1
+                                             AND (end_date IS NULL OR end_date >= CAST(GETDATE() AS DATE)) AND department IN ({marks})""", *depts)
+                    if p["worker_code"] and p["worker_code"] not in have]
+        except Exception:
+            pass
     return {"group": {"name": g["name"], "coord": g.get("coord"), "kinds": _j(g.get("kinds"), list(KINDS))}, "days": out_days,
             "orders": [{"d": str(x["d"])[:10], "kind": x["kind"], "emp_code": x["emp_code"], "name": x["name"], "qty": x["qty"], "note": x["note"], "menu": x.get("menu")} for x in o],
             "cutoff": b["cutoff"], "prices": b["prices"], "people": ppl, "kinds": KINDS}
