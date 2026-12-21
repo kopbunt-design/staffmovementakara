@@ -52,8 +52,9 @@ const N03_FULL_THRESHOLD = 15;
 const LEGACY_NO_PAY_PAIR = ["NOR","F01"];
 const LEGACY_PROCESS_NO_PAY = "N03";
 // ลาพักร้อน/ลาหยุดชดเชยนับตระกูลกะด้วย (user 2026-12-21: คนหมุน 3 กะแต่สัปดาห์กะดึกลาพักร้อน ได้แค่ 1,200)
-//   เริ่มใช้กับข้อมูลเวลาเดือนนี้เป็นต้นไป (ตกเบิก พ.ย. 2026) · วันหยุด/ลาประเภทอื่นยังไม่นับ (กันรหัสกะติดวันหยุด — user 2026-10-16)
-export const VAC_FAM_SINCE = "2026-11";
+//   ใช้ตั้งแต่ข้อมูลเวลา ต.ค. 2026 (จ่ายไปแล้วกับเงินเดือน พ.ย. → ตกเบิก · time พ.ย. จ่ายกับเงินเดือน ธ.ค. — user 2026-12-21)
+//   วันหยุด/ลาประเภทอื่นยังไม่นับ (กันรหัสกะติดวันหยุด — user 2026-10-16)
+export const VAC_FAM_SINCE = "2026-10";
 // กติกา 20 ต.ค. ใช้จ่ายจริงตั้งแต่ข้อมูลเวลา ต.ค. 2026 — ปุ่มตกเบิกคิดกติกาเก่าเฉพาะเดือนก่อนนั้น
 const OCT20_PAID_FROM = "2026-10";
 const isProcessEmp = emp => !!emp && [emp.division, emp.department, emp.section, emp.team, emp.position]
@@ -634,7 +635,7 @@ export function renderShiftAllowance() {
           <label for="saKeyFile" class="btn btn-secondary" id="saKeyBtn" style="cursor:pointer;display:none;">📋 เทียบกับไฟล์เฉลย</label>
           <button class="btn btn-secondary" id="saSaveBtn" onclick="window._saSave()" style="display:none;">💾 บันทึกเดือนนี้</button>
           <button class="btn btn-gold" id="saExportBtn" onclick="window._saExport()" style="display:none;">📤 Export</button>
-          <button class="btn btn-secondary" id="saBackBtn" onclick="window._saBackPay()" style="display:none;" title="ส่วนที่เพิ่มจากกติกาใหม่เทียบกับที่จ่ายจริงในเดือนนั้น — กติกา 20 ต.ค. (time ก.ค.–ก.ย.) · ลาพักร้อนนับตระกูลกะ (time พ.ย. เป็นต้นไป)">💸 ยอดตกเบิก</button>
+          <button class="btn btn-secondary" id="saBackBtn" onclick="window._saBackPay()" style="display:none;" title="ส่วนที่เพิ่มจากกติกาใหม่เทียบกับที่จ่ายจริงในเดือนนั้น — กติกา 20 ต.ค. (time ก.ค.–ก.ย.) · ลาพักร้อนนับตระกูลกะ (time ต.ค. เป็นต้นไป)">💸 ยอดตกเบิก</button>
         </div>
       </div>
       <div style="font-size:13px;color:var(--muted);line-height:1.8;margin-top:10px;">
@@ -873,7 +874,7 @@ export function renderShiftAllowance() {
     box.innerHTML = `<div class="card mb-4"><div class="card-body">
       <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center;">
         <div><b>💸 ยอดตกเบิกเดือน ${esc(months.join(", "))}</b> — ${list.length} คน · รวม <b>${B(sum)}</b> บาท
-          <div class="text-muted" style="font-size:12px;">คิดจากไฟล์นี้ด้วยกติกาปัจจุบันลบกติกาที่ใช้จ่ายจริงในเดือนนั้น ไม่ปนกับยอดที่แก้มือ — time ก.ค.–ก.ย. 2026: กติกา 20 ต.ค. (NOR+F01 จ่ายแบบ N03 · สาย Process ได้วัน N03) · time พ.ย. 2026 เป็นต้นไป: ลาพักร้อน/ลาหยุดชดเชยนับเป็นตระกูลกะ (21 ธ.ค.)</div></div>
+          <div class="text-muted" style="font-size:12px;">คิดจากไฟล์นี้ด้วยกติกาปัจจุบันลบกติกาที่ใช้จ่ายจริงในเดือนนั้น ไม่ปนกับยอดที่แก้มือ — time ก.ค.–ก.ย. 2026: กติกา 20 ต.ค. (NOR+F01 จ่ายแบบ N03 · สาย Process ได้วัน N03) · time ต.ค. 2026 เป็นต้นไป: ลาพักร้อน/ลาหยุดชดเชยนับเป็นตระกูลกะ (21 ธ.ค.)</div></div>
         <div style="display:flex;gap:6px;">${list.length ? `<button class="btn btn-sm btn-gold" onclick="window._saBackExport()">📤 Excel ยอดตกเบิก</button>` : ""}
           <button class="btn btn-sm btn-secondary" onclick="document.getElementById('saBackBox').remove()">ปิด</button></div></div>
       ${list.some(x => x.manual) ? `<div style="margin-top:8px;font-size:12px;color:#b45309;">⚠️ มี ${list.filter(x=>x.manual).length} คนที่เดือนนั้นเคยแก้ยอดมือไว้ — ตรวจว่าไม่ได้จ่ายส่วนนี้ไปแล้ว</div>` : ""}
@@ -1098,7 +1099,7 @@ function renderResults() {
             <td class="text-muted">${esc(r.Department||"-")}</td>
             <td>${esc(r.month)}</td>
             <td>${r.eligible ? (r.granted ? `<span class="badge badge-gold">${esc(r.job_level||"-")} · พิเศษ</span>` : esc(r.job_level)) : `<span class="badge badge-gray">${esc(r.reason||r.job_level||"-")}</span>`}${r.level_now ? `<div class="text-muted" style="font-size:11px;" title="ระดับ ณ สิ้นเดือน ${esc(r.month)} — ปรับระดับหลังเดือนนั้น">ปัจจุบัน ${esc(r.level_now)}</div>` : ""}</td>
-            <td>${esc(r.families)} <span class="text-muted">(${r.familyCount})</span>${r.solo?` <span class="badge badge-gold" title="ทำกะเดียวทั้งเดือน แต่กะนี้จ่าย">กะเดี่ยว ${esc(r.soloCode)}</span>`:""}${r.shiftOnly?` <span class="badge badge-blue" title="ทำกะเช้า/NOR สลับ ${esc(r.shiftPayCode)} — จ่ายเฉพาะวันที่เข้า ${esc(r.shiftPayCode)}">เฉพาะวัน ${esc(r.shiftPayCode)}</span>`:""}${r.shiftOnlyFull?` <span class="badge badge-blue" title="อยู่ ${esc(r.shiftPayCode)} เกิน ${N03_FULL_THRESHOLD} วัน (รวมวันหยุด) — จ่ายเต็มอัตรา">${esc(r.shiftPayCode)} เต็มเดือน</span>`:""}${r.approvedNoWork?` <span class="badge badge-green" title="HR อนุมัติจ่ายทั้งที่ไม่มีวันทำงานจริง">อนุมัติแล้ว</span>`:""}${r.codeMix?`<div class="text-muted" style="font-size:11px;margin-top:2px;" title="รหัสกะในวันที่มาทำงานจริง (+ วันลาพักร้อน/ลาหยุดชดเชย ตั้งแต่ time พ.ย. 2026) × จำนวนวัน (ใช้นับตระกูลกะ)">${esc(r.codeMix)}</div>`:""}</td>
+            <td>${esc(r.families)} <span class="text-muted">(${r.familyCount})</span>${r.solo?` <span class="badge badge-gold" title="ทำกะเดียวทั้งเดือน แต่กะนี้จ่าย">กะเดี่ยว ${esc(r.soloCode)}</span>`:""}${r.shiftOnly?` <span class="badge badge-blue" title="ทำกะเช้า/NOR สลับ ${esc(r.shiftPayCode)} — จ่ายเฉพาะวันที่เข้า ${esc(r.shiftPayCode)}">เฉพาะวัน ${esc(r.shiftPayCode)}</span>`:""}${r.shiftOnlyFull?` <span class="badge badge-blue" title="อยู่ ${esc(r.shiftPayCode)} เกิน ${N03_FULL_THRESHOLD} วัน (รวมวันหยุด) — จ่ายเต็มอัตรา">${esc(r.shiftPayCode)} เต็มเดือน</span>`:""}${r.approvedNoWork?` <span class="badge badge-green" title="HR อนุมัติจ่ายทั้งที่ไม่มีวันทำงานจริง">อนุมัติแล้ว</span>`:""}${r.codeMix?`<div class="text-muted" style="font-size:11px;margin-top:2px;" title="รหัสกะในวันที่มาทำงานจริง (+ วันลาพักร้อน/ลาหยุดชดเชย ตั้งแต่ time ต.ค. 2026) × จำนวนวัน (ใช้นับตระกูลกะ)">${esc(r.codeMix)}</div>`:""}</td>
             <td class="text-right">${r.monthlyRate.toLocaleString("th-TH")}</td>
             <td class="text-right">${r.payDays}</td>
             <td class="text-right ${r.checkDays?'':'text-muted'}" ${r.checkDays?'style="color:var(--gold-dark);font-weight:700;"':''}>${r.checkDays||"-"}</td>
