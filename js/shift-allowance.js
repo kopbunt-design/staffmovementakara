@@ -55,6 +55,8 @@ const LEGACY_PROCESS_NO_PAY = "N03";
 //   ใช้ตั้งแต่ข้อมูลเวลา ต.ค. 2026 (จ่ายไปแล้วกับเงินเดือน พ.ย. → ตกเบิก · time พ.ย. จ่ายกับเงินเดือน ธ.ค. — user 2026-12-21)
 //   วันหยุด/ลาประเภทอื่นยังไม่นับ (กันรหัสกะติดวันหยุด — user 2026-10-16)
 export const VAC_FAM_SINCE = "2026-10";
+// time ตั้งแต่เดือนนี้จ่ายด้วยกติกาใหม่ตามปกติ (ยังไม่ได้จ่าย) → ปุ่มตกเบิกไม่นับ · ตกเบิกจึงมีเฉพาะ time ต.ค.
+const VAC_PAID_NEW_FROM = "2026-11";
 // กติกา 20 ต.ค. ใช้จ่ายจริงตั้งแต่ข้อมูลเวลา ต.ค. 2026 — ปุ่มตกเบิกคิดกติกาเก่าเฉพาะเดือนก่อนนั้น
 const OCT20_PAID_FROM = "2026-10";
 const isProcessEmp = emp => !!emp && [emp.division, emp.department, emp.section, emp.team, emp.position]
@@ -294,7 +296,7 @@ function movesByEmp() {
 // approvedNoWork = เซ็ตของ "รหัส||เดือน" ที่ HR กดอนุมัติให้จ่ายทั้งที่ไม่มีวันทำงานจริง (ลาป่วยยาว)
 export function computeShiftAllowance(rows, empMap, famMap = FAMILY_MAP, soloMap = SOLO_RATE,
                                       approvedNoWork = new Set(), opts = {}) {
-  // opts.legacy = กติกาตามที่จ่ายจริงในเดือนนั้น ใช้คิดยอดตกเบิกเท่านั้น: เดือนก่อน ต.ค. 2026 = ก่อนกติกา 20 ต.ค. · ไม่นับวันลาพักร้อนเป็นตระกูลกะทุกเดือน
+  // opts.legacy = กติกาตามที่จ่ายจริงในเดือนนั้น ใช้คิดยอดตกเบิกเท่านั้น: เดือนก่อน ต.ค. 2026 = ก่อนกติกา 20 ต.ค. · time ก่อน พ.ย. 2026 = ไม่นับวันลาพักร้อนเป็นตระกูลกะ
   const legacyAll = !!opts.legacy;
   const unknown = new Map(); // รหัสกะที่ไม่รู้จัก -> จำนวนวัน/คน (ทำให้นับตระกูลขาด ต้องเตือน)
   const clipped = [];        // คนที่มีวันนอกช่วงการจ้างถูกตัดออก (ต้องขึ้นเตือนให้ตรวจ)
@@ -320,7 +322,7 @@ export function computeShiftAllowance(rows, empMap, famMap = FAMILY_MAP, soloMap
     const empId = String(first.Employee_ID || "").trim();
     const legacy = legacyAll && g.ym < OCT20_PAID_FROM;
     const psoRules = legacy ? PAY_ON_SHIFT_ONLY.filter(p => !p.since) : PAY_ON_SHIFT_ONLY;
-    const vacFam = !legacyAll && g.ym >= VAC_FAM_SINCE;
+    const vacFam = g.ym >= VAC_FAM_SINCE && !(legacyAll && g.ym < VAC_PAID_NEW_FROM);
 
     // เช็คสิทธิ์จากระดับตำแหน่ง (DB) — ระดับ O ได้อัตโนมัติ, ระดับอื่นต้อง HR ติ๊ก override รายคน
     const emp = empMap.get(empId);
@@ -635,7 +637,7 @@ export function renderShiftAllowance() {
           <label for="saKeyFile" class="btn btn-secondary" id="saKeyBtn" style="cursor:pointer;display:none;">📋 เทียบกับไฟล์เฉลย</label>
           <button class="btn btn-secondary" id="saSaveBtn" onclick="window._saSave()" style="display:none;">💾 บันทึกเดือนนี้</button>
           <button class="btn btn-gold" id="saExportBtn" onclick="window._saExport()" style="display:none;">📤 Export</button>
-          <button class="btn btn-secondary" id="saBackBtn" onclick="window._saBackPay()" style="display:none;" title="ส่วนที่เพิ่มจากกติกาใหม่เทียบกับที่จ่ายจริงในเดือนนั้น — กติกา 20 ต.ค. (time ก.ค.–ก.ย.) · ลาพักร้อนนับตระกูลกะ (time ต.ค. เป็นต้นไป)">💸 ยอดตกเบิก</button>
+          <button class="btn btn-secondary" id="saBackBtn" onclick="window._saBackPay()" style="display:none;" title="ส่วนที่เพิ่มจากกติกาใหม่เทียบกับที่จ่ายจริงในเดือนนั้น — กติกา 20 ต.ค. (time ก.ค.–ก.ย.) · ลาพักร้อนนับตระกูลกะ (time ต.ค.)">💸 ยอดตกเบิก</button>
         </div>
       </div>
       <div style="font-size:13px;color:var(--muted);line-height:1.8;margin-top:10px;">
@@ -874,7 +876,7 @@ export function renderShiftAllowance() {
     box.innerHTML = `<div class="card mb-4"><div class="card-body">
       <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center;">
         <div><b>💸 ยอดตกเบิกเดือน ${esc(months.join(", "))}</b> — ${list.length} คน · รวม <b>${B(sum)}</b> บาท
-          <div class="text-muted" style="font-size:12px;">คิดจากไฟล์นี้ด้วยกติกาปัจจุบันลบกติกาที่ใช้จ่ายจริงในเดือนนั้น ไม่ปนกับยอดที่แก้มือ — time ก.ค.–ก.ย. 2026: กติกา 20 ต.ค. (NOR+F01 จ่ายแบบ N03 · สาย Process ได้วัน N03) · time ต.ค. 2026 เป็นต้นไป: ลาพักร้อน/ลาหยุดชดเชยนับเป็นตระกูลกะ (21 ธ.ค.)</div></div>
+          <div class="text-muted" style="font-size:12px;">คิดจากไฟล์นี้ด้วยกติกาปัจจุบันลบกติกาที่ใช้จ่ายจริงในเดือนนั้น ไม่ปนกับยอดที่แก้มือ — time ก.ค.–ก.ย. 2026: กติกา 20 ต.ค. (NOR+F01 จ่ายแบบ N03 · สาย Process ได้วัน N03) · time ต.ค. 2026: ลาพักร้อน/ลาหยุดชดเชยนับเป็นตระกูลกะ (21 ธ.ค. — time พ.ย. ใช้กติกาใหม่ในการคำนวณปกติแล้ว ไม่มีตกเบิก)</div></div>
         <div style="display:flex;gap:6px;">${list.length ? `<button class="btn btn-sm btn-gold" onclick="window._saBackExport()">📤 Excel ยอดตกเบิก</button>` : ""}
           <button class="btn btn-sm btn-secondary" onclick="document.getElementById('saBackBox').remove()">ปิด</button></div></div>
       ${list.some(x => x.manual) ? `<div style="margin-top:8px;font-size:12px;color:#b45309;">⚠️ มี ${list.filter(x=>x.manual).length} คนที่เดือนนั้นเคยแก้ยอดมือไว้ — ตรวจว่าไม่ได้จ่ายส่วนนี้ไปแล้ว</div>` : ""}

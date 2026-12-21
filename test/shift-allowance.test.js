@@ -776,6 +776,8 @@ eq(cd(1800, 31, 1800, 777.77).key, "other", "ยอดแปลก ๆ -> บอ
   const rows = mk("2026-10", " ลาพักร้อน");
   const oldR = M.computeShiftAllowance(rows, empMap, undefined, undefined, new Set(), { legacy: true }).summary[0];
   eq([oldR.monthlyRate, one(rows).total - oldR.total], [1200, 600], "ตกเบิก time ต.ค. = 1,800 − 1,200");
+  const nov = mk("2026-11", " ลาพักร้อน"), oldN = M.computeShiftAllowance(nov, empMap, undefined, undefined, new Set(), { legacy: true }).summary[0];
+  eq([one(nov).monthlyRate, oldN.monthlyRate], [1800, 1800], "time พ.ย. ยังไม่ได้จ่าย → ไม่ขึ้นตกเบิก (กติกาใหม่ทั้งสองฝั่ง)");
   // วันหยุดประจำสัปดาห์ที่ติด N01 ยังไม่นับ (กันเคส 2026-10-16)
   const off = month("E1", 2026, 11, Array.from({ length: 30 }, (_, i) => i % 7 === 6 ? "N01" : "D01")).map((r, i) => i % 7 === 6 ? { ...r, Day_Type: "H", Check_In: "", Check_Out: "" } : r);
   eq(one(off).monthlyRate, 0, "รหัส N01 ติดวันหยุด ยังไม่นับ");
