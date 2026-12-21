@@ -352,7 +352,7 @@ business refusals come back as `{blocked}` / `{expired}`, never errors, so guard
 - Five forms (order = user's mockup + PVD apply): `benef_co` company welfare beneficiaries (AKR-OHR-FM-028, 1–3 people = 100%) ·
   `ly01` tax deductions + evidence files · `pvd_apply` / `pvd_rate` / `pvd_benef`. Signature on screen required for all.
   Resubmitting = new row, the previous one `cancelled` (latest wins). Deadline `settings.deadline` (default **2026-12-20**, user)
-  closes everything automatically; HR can close single forms.
+  closes everything automatically; HR can close single forms. A form whose latest submission HR sent back (`rejected`) can still be resubmitted after the deadline (`_sent_back` / `_can_send`, user 2026-12-21); a form HR closed stays closed.
 - **PVD forms also insert a `fund_form_submission`** (form_type pvd, `invite_id` NULL, payload `source: people_connect`) so HR
   continues in Akara Fund `#/forms` (accept → committee); status shown in HR Self-Service is read from it. Who may press what =
   `pvdGate` (js) / `pvd_gate` (py), same rules: apply only if never a member / declined and past probation (day 119); left the

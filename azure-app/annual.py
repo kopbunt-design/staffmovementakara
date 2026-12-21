@@ -188,6 +188,20 @@ def _open(st, form):
     return not st.get("deadline") or _bkk_today() <= st["deadline"]
 
 
+def _sent_back(r, code, cycle, form):
+    """ฉบับล่าสุดของฟอร์มนี้ถูก HR ส่งกลับให้แก้ → ส่งใหม่ได้แม้เลยกำหนดส่ง (user 2026-12-21: HR ส่งกลับให้แก้ที่อยู่หลัง 20 ธ.ค. แล้วพนักงานกดส่งไม่ได้)
+       ฟอร์มที่ HR ปิดรายฟอร์มยังปิดอยู่ · กองทุนดูสถานะจาก fund_form_submission"""
+    x = r.rows(None, """SELECT TOP 1 s.status, f.status AS fstatus FROM dbo.af_submissions s
+                        LEFT JOIN dbo.fund_form_submission f ON f.id = s.fund_sub_id
+                        WHERE s.emp_code = ? AND s.cycle = ? AND s.form = ? AND s.status <> 'cancelled'
+                        ORDER BY s.submitted_at DESC, s.id DESC""", code, cycle, form)
+    return bool(x) and (x[0].get("fstatus") or x[0]["status"]) == "rejected"
+
+
+def _can_send(r, st, code, form):
+    return _open(st, form) or (form not in (st.get("closed") or []) and _sent_back(r, code, st["cycle"], form))
+
+
 def valid_thai_id(p):
     if not p or not re.fullmatch(r"[0-9]{13}", p):
         return False
@@ -393,7 +407,7 @@ def _my(r, e):
             "pvd": _pvd(r, code), "subs": out, "pending_files": [x for x in files if not x["sub_id"]],
             "profile": _profile(r, e, code, subs),
             "settings": {k: st[k] for k in ("cycle", "deadline", "contact", "aia_note", "ly_off", "pvd_effective")},
-            "open": {f: _open(st, f) for f in FORMS}}
+            "open": {f: _can_send(r, st, code, f) for f in FORMS}}
 
 
 # ---------------------------------------------------------------- public (employee)
@@ -495,7 +509,7 @@ def af_my_submit(r, p_token=None, p_form=None, p_payload=None):
     form, p = p_form, p_payload if isinstance(p_payload, dict) else {}
     if form not in FORMS:
         return {"blocked": "แบบฟอร์มไม่ถูกต้อง"}
-    if not _open(st, form):
+    if not _can_send(r, st, code, form):
         return {"blocked": f"ปิดรับแล้ว (กำหนดส่ง {st['deadline']}) — ติดต่อ{st['contact']}"}
     if p.get("consent") is not True:
         return {"blocked": "กรุณาติ๊กยืนยันก่อนส่ง"}
