@@ -85,7 +85,7 @@ PARENT_REL = {"f": "บิดา", "m": "มารดา", "sf": "บิดา�
 TYPES = {"application/pdf": "pdf", "image/jpeg": "jpg", "image/png": "png"}
 MAX_FILE = 10 * 1024 * 1024
 AIA_OLD = "ผู้รับผลประโยชน์ประกันชีวิตกลุ่ม AIA กรุณาติดต่อฝ่ายทรัพยากรบุคคล"
-DEFAULTS = {"cycle": 2570, "deadline": "2026-12-20", "closed": [], "ly_off": [], "pvd_effective": "2027-01-01",
+DEFAULTS = {"cycle": 2570, "deadline": "2026-12-20", "closed": [], "ly_off": [], "extend": {}, "pvd_effective": "2027-01-01",
             "contact": "ฝ่ายทรัพยากรบุคคล",
             "aia_note": "หากท่านต้องการเปลี่ยนแปลงผู้รับผลประโยชน์ประกันชีวิตกลุ่ม AIA กรุณาติดต่อฝ่ายทรัพยากรบุคคล"}
 _ready = False
@@ -198,8 +198,18 @@ def _sent_back(r, code, cycle, form):
     return bool(x) and (x[0].get("fstatus") or x[0]["status"]) == "rejected"
 
 
+def _ext(st, code):
+    """เปิดรับรายคนหลังกำหนดส่ง (user 2026-12-21: บางคนเพิ่งอยากเข้า) → วันสุดท้ายของคนนั้น หรือ None"""
+    x = (st.get("extend") or {}).get(code)
+    return x["until"] if x and x.get("until") and _bkk_today() <= x["until"] else None
+
+
 def _can_send(r, st, code, form):
-    return _open(st, form) or (form not in (st.get("closed") or []) and _sent_back(r, code, st["cycle"], form))
+    if _open(st, form):
+        return True
+    if form in (st.get("closed") or []):
+        return False
+    return bool(_ext(st, code)) or _sent_back(r, code, st["cycle"], form)
 
 
 def valid_thai_id(p):
@@ -406,7 +416,8 @@ def _my(r, e):
             "join_date": str(e["join_date"])[:10] if e.get("join_date") else None, "today": _bkk_today(),
             "pvd": _pvd(r, code), "subs": out, "pending_files": [x for x in files if not x["sub_id"]],
             "profile": _profile(r, e, code, subs),
-            "settings": {k: st[k] for k in ("cycle", "deadline", "contact", "aia_note", "ly_off", "pvd_effective")},
+            "settings": {**{k: st[k] for k in ("cycle", "deadline", "contact", "aia_note", "ly_off", "pvd_effective")},
+                         **({"deadline": _ext(st, code)} if _ext(st, code) else {})},
             "open": {f: _can_send(r, st, code, f) for f in FORMS}}
 
 
@@ -460,7 +471,7 @@ def af_my_upload(r, p_token=None, p_item=None, p_name=None, p_type=None, p_data=
     if not e:
         return {"expired": True}
     code, st = e["emp_code"].strip().upper(), settings(r)
-    if not _open(st, "ly01"):
+    if not _can_send(r, st, code, "ly01"):
         return {"blocked": "ปิดรับแล้ว"}
     item = _s(p_item, 40)
     if item not in LY_KEYS:
@@ -804,6 +815,30 @@ def af_settings_save(r, p_settings):
                      WHEN MATCHED THEN UPDATE SET v = ? WHEN NOT MATCHED THEN INSERT (k, v) VALUES (N'main', ?);""", j, j)
     _log(r, None, "settings", j[:1500], _me(r))
     return st
+
+
+@fn
+def af_extend_set(r, p_emp_code, p_until=None, p_note=None):
+    """เปิดรับรายคนหลังกำหนดส่ง — p_until ว่าง = ยกเลิก · ทุกเรื่องที่ยังเปิดรายฟอร์มอยู่"""
+    _need(r, "page.annual", "data.annual.write")
+    code = (_s(p_emp_code, 40) or "").upper()
+    if not code or not _emp(r, code):
+        raise E("ไม่พบพนักงาน")
+    until = _s(p_until, 10)
+    if until and (not re.fullmatch(r"\d{4}-\d\d-\d\d", until) or until < _bkk_today()):
+        raise E("วันสุดท้ายต้องเป็นวันนี้หรือหลังจากนี้")
+    st = settings(r)
+    ext = dict(st.get("extend") or {})
+    if until:
+        ext[code] = {"until": until, "note": _s(p_note, 300), "by": _me(r), "at": _now()}
+    else:
+        ext.pop(code, None)
+    st["extend"] = ext
+    j = json.dumps(st, ensure_ascii=False)
+    r.cur.execute("""MERGE dbo.af_settings t USING (SELECT N'main' k) s ON t.k = s.k
+                     WHEN MATCHED THEN UPDATE SET v = ? WHEN NOT MATCHED THEN INSERT (k, v) VALUES (N'main', ?);""", j, j)
+    _log(r, code, "extend", f"เปิดรับรายคนถึง {until}" + (f" · {_s(p_note, 300)}" if _s(p_note, 300) else "") if until else "ยกเลิกเปิดรับรายคน", _me(r))
+    return ext
 
 
 @fn

@@ -265,7 +265,9 @@ function settingsPage() {
     </div></div>
     <div class="card"><div class="card-h"><div><div class="card-t">รายการ ล.ย.01 ที่เปิดให้กรอก</div><div class="card-s">วงเงินตามประกาศปีภาษี 2569 — ถ้ากรมสรรพากรยกเลิกรายการใด (เช่น Thai ESG หลังปี 2569) ให้ปิดที่นี่</div></div></div>
       <div class="card-b">${A.LY_ITEMS.filter(A.LY_INPUT).map(x => `<label style="display:flex;gap:8px;align-items:flex-start;padding:4px 0"><input type="checkbox" data-ly="${x.key}" ${(st.ly_off || []).includes(x.key) ? "" : "checked"} ${dis}><span>${esc(x.label)} <span class="pcx-mini">${esc(x.cap)}</span></span></label>`).join("")}</div></div></div>
-    ${W() ? `<div style="margin-top:16px;text-align:right"><button class="btn btn-p" id="sSave">บันทึก</button></div>` : ""}`);
+    ${W() ? `<div style="margin-top:16px;text-align:right"><button class="btn btn-p" id="sSave">บันทึก</button></div>` : ""}
+    ${extCard(st)}`);
+  wireExt();
   $("#sSave") && ($("#sSave").onclick = async () => {
     const v = { cycle: +$("#sCycle").value, deadline: $("#sDl").value || null, pvd_effective: $("#sEff").value || null, aia_note: $("#sAia").value, contact: $("#sCt").value,
       closed: [...document.querySelectorAll("[data-open]")].filter(c => !c.checked).map(c => c.dataset.open),
@@ -273,6 +275,40 @@ function settingsPage() {
     try { S.B.settings = await rpc("af_settings_save", { p_settings: v }); toast("บันทึกแล้ว", "success"); await load(); }
     catch (e) { toast(e.message, "error"); }
   });
+}
+// เปิดรับรายคนหลังกำหนดส่ง (user 2026-12-21: บางคนเพิ่งอยากเข้า) — คนอื่นยังปิด · ฟอร์มที่ปิดรายเรื่องยังปิด
+function extCard(st) {
+  const ext = Object.entries(st.extend || {}).sort((a, b) => a[0].localeCompare(b[0])), today = S.B.today;
+  const pName = c => S.B.people.find(p => p.code === c)?.name || "";
+  const plus7 = new Date(Date.parse(today) + 7 * 864e5).toISOString().slice(0, 10);
+  return `<div class="card" style="margin-top:16px"><div class="card-h"><div><div class="card-t">เปิดรับรายคน (หลังกำหนดส่ง)</div>
+      <div class="card-s">ให้เฉพาะคนที่ระบุส่ง/แก้ได้ถึงวันที่กำหนด — คนอื่นยังปิดรับ · คนที่ HR ส่งกลับให้แก้ ส่งใหม่ได้เองอยู่แล้ว</div></div></div>
+    <div class="card-b">
+      ${W() ? `<div style="display:grid;grid-template-columns:2fr 1fr 2fr auto;gap:8px;align-items:end">
+        <label class="fld"><span>พนักงาน (รหัสหรือชื่อ)</span><input class="inp" id="xCode" list="xPeople" autocomplete="off" placeholder="AKR… หรือชื่อ"></label>
+        <datalist id="xPeople">${S.B.people.map(p => `<option value="${esc(p.code)}">${esc(p.name)} · ${esc(p.dept || "")}</option>`).join("")}</datalist>
+        <label class="fld"><span>ส่งได้ถึง</span><input class="inp" id="xUntil" type="date" min="${esc(today)}" value="${esc(plus7)}"></label>
+        <label class="fld"><span>หมายเหตุ</span><input class="inp" id="xNote" placeholder="เช่น ขอเข้าภายหลัง"></label>
+        <button class="btn btn-p" id="xAdd">เปิดให้</button></div>` : ""}
+      ${ext.length ? `<div class="tbl-wrap" style="margin-top:12px"><table class="tbl"><thead><tr><th>พนักงาน</th><th>ส่งได้ถึง</th><th>หมายเหตุ</th><th>เปิดโดย</th>${W() ? "<th></th>" : ""}</tr></thead><tbody>
+        ${ext.map(([c, x]) => `<tr><td><b>${esc(c)}</b> ${esc(pName(c))}</td><td>${esc(A.thDate(x.until))}${x.until < today ? ` <span class="pcx-mini">หมดแล้ว</span>` : ""}</td>
+          <td>${esc(x.note || "")}</td><td class="pcx-mini">${esc(x.by || "")}</td>${W() ? `<td><button class="btn btn-sm" data-xdel="${esc(c)}">ยกเลิก</button></td>` : ""}</tr>`).join("")}
+        </tbody></table></div>` : `<div class="pcx-mini" style="margin-top:10px">ยังไม่มีใครเปิดรายคน</div>`}
+    </div></div>`;
+}
+function wireExt() {
+  const save = async (code, until, note) => {
+    try { S.B.settings.extend = await rpc("af_extend_set", { p_emp_code: code, p_until: until, p_note: note }); toast(until ? `เปิดให้ ${code} ถึง ${A.thDate(until)} แล้ว` : `ยกเลิก ${code} แล้ว`, "success"); settingsPage(); }
+    catch (e) { toast(e.message, "error"); }
+  };
+  $("#xAdd") && ($("#xAdd").onclick = () => {
+    const v = $("#xCode").value.trim(), q = v.toLowerCase();
+    const p = S.B.people.find(x => x.code === v.toUpperCase()) || (q.length >= 2 ? S.B.people.filter(x => x.name.toLowerCase().includes(q)) : []).find((x, i, a) => a.length === 1);
+    if (!p) return toast("ไม่พบพนักงาน — พิมพ์รหัส หรือเลือกจากรายการ", "error");
+    if (!$("#xUntil").value) return toast("เลือกวันที่", "error");
+    save(p.code, $("#xUntil").value, $("#xNote").value.trim());
+  });
+  document.querySelectorAll("[data-xdel]").forEach(b => b.onclick = () => save(b.dataset.xdel, null, null));
 }
 async function logPage() {
   const rows = await rpc("af_log_list", { p_limit: 400 });
