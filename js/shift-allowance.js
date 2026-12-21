@@ -51,6 +51,11 @@ const N03_FULL_THRESHOLD = 15;
 //   ยอดตกเบิก = คิดไฟล์เดียวกันด้วยกติกาใหม่ − กติกาเก่า → ได้เฉพาะส่วนที่เพิ่มจากสองข้อนี้ ไม่ปนกับกติกาอื่นหรือยอดที่แก้มือ
 const LEGACY_NO_PAY_PAIR = ["NOR","F01"];
 const LEGACY_PROCESS_NO_PAY = "N03";
+// ลาพักร้อน/ลาหยุดชดเชยนับตระกูลกะด้วย (user 2026-12-21: คนหมุน 3 กะแต่สัปดาห์กะดึกลาพักร้อน ได้แค่ 1,200)
+//   เริ่มใช้กับข้อมูลเวลาเดือนนี้เป็นต้นไป (ตกเบิก พ.ย. 2026) · วันหยุด/ลาประเภทอื่นยังไม่นับ (กันรหัสกะติดวันหยุด — user 2026-10-16)
+export const VAC_FAM_SINCE = "2026-11";
+// กติกา 20 ต.ค. ใช้จ่ายจริงตั้งแต่ข้อมูลเวลา ต.ค. 2026 — ปุ่มตกเบิกคิดกติกาเก่าเฉพาะเดือนก่อนนั้น
+const OCT20_PAID_FROM = "2026-10";
 const isProcessEmp = emp => !!emp && [emp.division, emp.department, emp.section, emp.team, emp.position]
   .some(v => String(v ?? "").toLowerCase().includes("process"));
 
@@ -232,6 +237,14 @@ export function isSickRow(row, cols) {
   return !!t && hitWords(t, SICK_WORDS);
 }
 
+// ลาพักร้อน/ลาหยุดชดเชยไหม — คอลัมน์ประเภทการลาก่อน ไม่งั้นดูคำ "ลา…" คำแรกของหมายเหตุ (คำหลังเป็นเหตุผลที่พนักงานพิมพ์เอง)
+const VAC_RE = /พักร้อน|พักผ่อน|หยุดชดเชย|annual|vacation|compensat/i;
+export function isVacRow(row, cols) {
+  if (cols?.leaveTypeCol) { const v = String(row[cols.leaveTypeCol] ?? ""); if (v.trim()) return VAC_RE.test(v); }
+  const w = (noteText(row, cols).match(/ลา\S*/) || [""])[0];
+  return !!w && VAC_RE.test(w);
+}
+
 // หมายเหตุระบุเองว่าวันนั้นไม่ได้เงิน (ไม่ว่าจะลาชนิดไหน)
 export function isUnpaidNote(row, cols) {
   const t = noteText(row, cols);
@@ -280,8 +293,8 @@ function movesByEmp() {
 // approvedNoWork = เซ็ตของ "รหัส||เดือน" ที่ HR กดอนุมัติให้จ่ายทั้งที่ไม่มีวันทำงานจริง (ลาป่วยยาว)
 export function computeShiftAllowance(rows, empMap, famMap = FAMILY_MAP, soloMap = SOLO_RATE,
                                       approvedNoWork = new Set(), opts = {}) {
-  const legacy = !!opts.legacy;   // กติกาก่อน 2026-10-20 — ใช้คิดยอดตกเบิกเท่านั้น
-  const psoRules = legacy ? PAY_ON_SHIFT_ONLY.filter(p => !p.since) : PAY_ON_SHIFT_ONLY;
+  // opts.legacy = กติกาตามที่จ่ายจริงในเดือนนั้น ใช้คิดยอดตกเบิกเท่านั้น: เดือนก่อน ต.ค. 2026 = ก่อนกติกา 20 ต.ค. · ไม่นับวันลาพักร้อนเป็นตระกูลกะทุกเดือน
+  const legacyAll = !!opts.legacy;
   const unknown = new Map(); // รหัสกะที่ไม่รู้จัก -> จำนวนวัน/คน (ทำให้นับตระกูลขาด ต้องเตือน)
   const clipped = [];        // คนที่มีวันนอกช่วงการจ้างถูกตัดออก (ต้องขึ้นเตือนให้ตรวจ)
   const sickRuns = [];       // คนที่ลาป่วยติดต่อกันหลายวัน (ให้ HR ตรวจก่อนจ่าย)
@@ -304,6 +317,9 @@ export function computeShiftAllowance(rows, empMap, famMap = FAMILY_MAP, soloMap
   for (const g of groups.values()) {
     const first = g.rows[0] || {};
     const empId = String(first.Employee_ID || "").trim();
+    const legacy = legacyAll && g.ym < OCT20_PAID_FROM;
+    const psoRules = legacy ? PAY_ON_SHIFT_ONLY.filter(p => !p.since) : PAY_ON_SHIFT_ONLY;
+    const vacFam = !legacyAll && g.ym >= VAC_FAM_SINCE;
 
     // เช็คสิทธิ์จากระดับตำแหน่ง (DB) — ระดับ O ได้อัตโนมัติ, ระดับอื่นต้อง HR ติ๊ก override รายคน
     const emp = empMap.get(empId);
@@ -355,7 +371,7 @@ export function computeShiftAllowance(rows, empMap, famMap = FAMILY_MAP, soloMap
       if (status === "SUSPENDED" && note) bump(noteHits.suspend, note);
       else if (status === "UNPAID_LEAVE" && note && isUnpaidNote(row, cols)) bump(noteHits.unpaid, note);
       if (sick && note)                   bump(noteHits.sick, note);
-      return { row, family, status, code, sick, date: rowDate(row) };
+      return { row, family, status, code, sick, vac: status === "PAID_LEAVE" && isVacRow(row, cols), date: rowDate(row) };
     });
 
     // ===== ลาป่วยติดต่อกัน =====
@@ -389,7 +405,7 @@ export function computeShiftAllowance(rows, empMap, famMap = FAMILY_MAP, soloMap
     // ทั้งเดือนไม่มีวันมาทำงานเลย (เช่น ลาป่วยยาว) → ใช้รหัสที่จัดไว้ในวันที่จ่ายได้แทน เพื่อให้ HR อนุมัติจ่ายได้ตามกติกาเดิม
     const hasWorked = days.some(d => d.status === "WORKED");
     const famUsed = new Set(), codesUsed = new Set(), codeDays = {};
-    for (const d of days) if (hasWorked ? d.status === "WORKED" : PAYABLE.has(d.status)) {
+    for (const d of days) if (hasWorked ? d.status === "WORKED" || (vacFam && d.vac) : PAYABLE.has(d.status)) {
       if (d.family) famUsed.add(d.family);
       if (d.code) { codesUsed.add(d.code); codeDays[d.code] = (codeDays[d.code] || 0) + 1; }
     }
@@ -618,7 +634,7 @@ export function renderShiftAllowance() {
           <label for="saKeyFile" class="btn btn-secondary" id="saKeyBtn" style="cursor:pointer;display:none;">📋 เทียบกับไฟล์เฉลย</label>
           <button class="btn btn-secondary" id="saSaveBtn" onclick="window._saSave()" style="display:none;">💾 บันทึกเดือนนี้</button>
           <button class="btn btn-gold" id="saExportBtn" onclick="window._saExport()" style="display:none;">📤 Export</button>
-          <button class="btn btn-secondary" id="saBackBtn" onclick="window._saBackPay()" style="display:none;" title="ส่วนที่เพิ่มจากกติกา 20 ต.ค. 2026 (NOR+F01 / Process วัน N03) — ใช้จ่ายย้อนหลังตั้งแต่ time ก.ค.">💸 ยอดตกเบิก</button>
+          <button class="btn btn-secondary" id="saBackBtn" onclick="window._saBackPay()" style="display:none;" title="ส่วนที่เพิ่มจากกติกาใหม่เทียบกับที่จ่ายจริงในเดือนนั้น — กติกา 20 ต.ค. (time ก.ค.–ก.ย.) · ลาพักร้อนนับตระกูลกะ (time พ.ย. เป็นต้นไป)">💸 ยอดตกเบิก</button>
         </div>
       </div>
       <div style="font-size:13px;color:var(--muted);line-height:1.8;margin-top:10px;">
@@ -846,7 +862,8 @@ export function renderShiftAllowance() {
       const o = oldBy.get(r.Employee_ID + "||" + r.month), d = round2(r.total - (o?.total || 0));
       if (!(d > 0.005)) return null;
       const sv = savedBy.get(r.Employee_ID + "||" + r.month);
-      const why = r.shiftPayCode === "F01" ? `NOR+F01 · F01 ${r.codeDays?.F01 || 0} วัน${r.shiftOnlyFull ? " (เต็มเดือน)" : ""}`
+      const why = r.month >= VAC_FAM_SINCE ? `ลาพักร้อน/ลาหยุดชดเชยนับเป็นตระกูลกะ · ${r.families}`
+        : r.shiftPayCode === "F01" ? `NOR+F01 · F01 ${r.codeDays?.F01 || 0} วัน${r.shiftOnlyFull ? " (เต็มเดือน)" : ""}`
         : r.isProcess ? `Process · N03 ${r.codeDays?.N03 || 0} วัน` : "อื่น ๆ";
       return { r, old: o?.total || 0, d, why, saved: sv ? (sv.manual_total ?? sv.total) : null, manual: sv?.manual_total != null };
     }).filter(Boolean).sort((a, b) => a.r.month.localeCompare(b.r.month) || a.r.Employee_ID.localeCompare(b.r.Employee_ID));
@@ -856,7 +873,7 @@ export function renderShiftAllowance() {
     box.innerHTML = `<div class="card mb-4"><div class="card-body">
       <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center;">
         <div><b>💸 ยอดตกเบิกเดือน ${esc(months.join(", "))}</b> — ${list.length} คน · รวม <b>${B(sum)}</b> บาท
-          <div class="text-muted" style="font-size:12px;">ส่วนที่เพิ่มจากกติกาใหม่ 20 ต.ค. 2026 เท่านั้น (NOR+F01 จ่ายแบบ N03 · สาย Process ได้วัน N03) — คิดจากไฟล์นี้ด้วยกติกาใหม่ลบกติกาเก่า ไม่ปนกับกติกาอื่นหรือยอดที่แก้มือ</div></div>
+          <div class="text-muted" style="font-size:12px;">คิดจากไฟล์นี้ด้วยกติกาปัจจุบันลบกติกาที่ใช้จ่ายจริงในเดือนนั้น ไม่ปนกับยอดที่แก้มือ — time ก.ค.–ก.ย. 2026: กติกา 20 ต.ค. (NOR+F01 จ่ายแบบ N03 · สาย Process ได้วัน N03) · time พ.ย. 2026 เป็นต้นไป: ลาพักร้อน/ลาหยุดชดเชยนับเป็นตระกูลกะ (21 ธ.ค.)</div></div>
         <div style="display:flex;gap:6px;">${list.length ? `<button class="btn btn-sm btn-gold" onclick="window._saBackExport()">📤 Excel ยอดตกเบิก</button>` : ""}
           <button class="btn btn-sm btn-secondary" onclick="document.getElementById('saBackBox').remove()">ปิด</button></div></div>
       ${list.some(x => x.manual) ? `<div style="margin-top:8px;font-size:12px;color:#b45309;">⚠️ มี ${list.filter(x=>x.manual).length} คนที่เดือนนั้นเคยแก้ยอดมือไว้ — ตรวจว่าไม่ได้จ่ายส่วนนี้ไปแล้ว</div>` : ""}
@@ -1081,7 +1098,7 @@ function renderResults() {
             <td class="text-muted">${esc(r.Department||"-")}</td>
             <td>${esc(r.month)}</td>
             <td>${r.eligible ? (r.granted ? `<span class="badge badge-gold">${esc(r.job_level||"-")} · พิเศษ</span>` : esc(r.job_level)) : `<span class="badge badge-gray">${esc(r.reason||r.job_level||"-")}</span>`}${r.level_now ? `<div class="text-muted" style="font-size:11px;" title="ระดับ ณ สิ้นเดือน ${esc(r.month)} — ปรับระดับหลังเดือนนั้น">ปัจจุบัน ${esc(r.level_now)}</div>` : ""}</td>
-            <td>${esc(r.families)} <span class="text-muted">(${r.familyCount})</span>${r.solo?` <span class="badge badge-gold" title="ทำกะเดียวทั้งเดือน แต่กะนี้จ่าย">กะเดี่ยว ${esc(r.soloCode)}</span>`:""}${r.shiftOnly?` <span class="badge badge-blue" title="ทำกะเช้า/NOR สลับ ${esc(r.shiftPayCode)} — จ่ายเฉพาะวันที่เข้า ${esc(r.shiftPayCode)}">เฉพาะวัน ${esc(r.shiftPayCode)}</span>`:""}${r.shiftOnlyFull?` <span class="badge badge-blue" title="อยู่ ${esc(r.shiftPayCode)} เกิน ${N03_FULL_THRESHOLD} วัน (รวมวันหยุด) — จ่ายเต็มอัตรา">${esc(r.shiftPayCode)} เต็มเดือน</span>`:""}${r.approvedNoWork?` <span class="badge badge-green" title="HR อนุมัติจ่ายทั้งที่ไม่มีวันทำงานจริง">อนุมัติแล้ว</span>`:""}${r.codeMix?`<div class="text-muted" style="font-size:11px;margin-top:2px;" title="รหัสกะในวันที่มาทำงานจริง × จำนวนวัน (ใช้นับตระกูลกะ)">${esc(r.codeMix)}</div>`:""}</td>
+            <td>${esc(r.families)} <span class="text-muted">(${r.familyCount})</span>${r.solo?` <span class="badge badge-gold" title="ทำกะเดียวทั้งเดือน แต่กะนี้จ่าย">กะเดี่ยว ${esc(r.soloCode)}</span>`:""}${r.shiftOnly?` <span class="badge badge-blue" title="ทำกะเช้า/NOR สลับ ${esc(r.shiftPayCode)} — จ่ายเฉพาะวันที่เข้า ${esc(r.shiftPayCode)}">เฉพาะวัน ${esc(r.shiftPayCode)}</span>`:""}${r.shiftOnlyFull?` <span class="badge badge-blue" title="อยู่ ${esc(r.shiftPayCode)} เกิน ${N03_FULL_THRESHOLD} วัน (รวมวันหยุด) — จ่ายเต็มอัตรา">${esc(r.shiftPayCode)} เต็มเดือน</span>`:""}${r.approvedNoWork?` <span class="badge badge-green" title="HR อนุมัติจ่ายทั้งที่ไม่มีวันทำงานจริง">อนุมัติแล้ว</span>`:""}${r.codeMix?`<div class="text-muted" style="font-size:11px;margin-top:2px;" title="รหัสกะในวันที่มาทำงานจริง (+ วันลาพักร้อน/ลาหยุดชดเชย ตั้งแต่ time พ.ย. 2026) × จำนวนวัน (ใช้นับตระกูลกะ)">${esc(r.codeMix)}</div>`:""}</td>
             <td class="text-right">${r.monthlyRate.toLocaleString("th-TH")}</td>
             <td class="text-right">${r.payDays}</td>
             <td class="text-right ${r.checkDays?'':'text-muted'}" ${r.checkDays?'style="color:var(--gold-dark);font-weight:700;"':''}>${r.checkDays||"-"}</td>

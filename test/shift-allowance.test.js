@@ -13,7 +13,7 @@ const logic = SRC
 const M = new Function(`${logic}
   return { computeShiftAllowance, dayStatus, MATCH_TOL, num, FAMILY_MAP, PAYABLE, ELIGIBLE_LEVELS,
            parseKeyFile, applyKeyFile, toYM, findCol, classifyDiff, detectExtraCols,
-           isSuspendRow, isSickRow, isUnpaidNote, levelAt };`)();
+           isSuspendRow, isSickRow, isUnpaidNote, levelAt, isVacRow };`)();
 
 let P = 0, F = 0;
 const eq = (a,b,m) => { if(JSON.stringify(a)===JSON.stringify(b)) P++; else { F++; console.log("FAIL "+m+"\n  got ="+JSON.stringify(a)+"\n  want="+JSON.stringify(b)); } };
@@ -760,6 +760,24 @@ eq(cd(1800, 31, 1800, 777.77).key, "other", "ยอดแปลก ๆ -> บอ
   const shifts = Array.from({ length:31 }, (_, i) => ["D01","A01","N01"][i % 3]);
   const r = M.computeShiftAllowance(month("E2", 2026, 10, shifts), empMap, undefined, undefined, new Set(), { moves: new Map([["E2", mv]]) }).summary[0];
   eq([r.job_level, r.level_now, r.eligible], ["O1", "S2", true], "คนที่ปรับเป็น S หลังเดือนนั้น ยังได้ค่ากะของเดือนนั้น");
+}
+
+// ---------- ลาพักร้อน/ลาหยุดชดเชยนับเป็นตระกูลกะ ตั้งแต่ time พ.ย. 2026 (user 2026-12-21) ----------
+{
+  // พ.ย. 30 วัน: D01 10 วัน, A01 10 วัน, สัปดาห์กะดึก N01 ลาพักร้อนทั้งหมด (10 วัน)
+  const mk = (ym, note) => { const [y, m] = ym.split("-").map(Number);
+    return month("E1", y, m, Array.from({ length: 30 }, (_, i) => i < 10 ? "D01" : i < 20 ? "A01" : "N01"))
+      .map((r, i) => i >= 20 ? { ...r, Check_In: "", Check_Out: "", Leave_No_Deduct: 1, "หมายเหตุ": note } : { ...r, "หมายเหตุ": "" }); };   // ไฟล์จริงมีคอลัมน์หมายเหตุทุกแถว
+  eq(one(mk("2026-11", " ลาพักร้อน  ลาพักผ่อน")).monthlyRate, 1800, "พ.ย.: กะดึกลาพักร้อนทั้งสัปดาห์ ยังนับ 3 ตระกูล → 1,800");
+  eq(one(mk("2026-11", " ลาหยุดชดเชย  ไปธุระ")).monthlyRate, 1800, "ลาหยุดชดเชยก็นับ");
+  eq(one(mk("2026-11", " ลาป่วย  ลาพักร้อนไม่ได้")).monthlyRate, 1200, "ลาป่วยไม่นับ (ดูคำ ลา… คำแรกเท่านั้น)");
+  eq(one(mk("2026-10", " ลาพักร้อน")).monthlyRate, 1200, "time ต.ค. ยังใช้กติกาเดิม");
+  const rows = mk("2026-11", " ลาพักร้อน");
+  const oldR = M.computeShiftAllowance(rows, empMap, undefined, undefined, new Set(), { legacy: true }).summary[0];
+  eq([oldR.monthlyRate, one(rows).total - oldR.total], [1200, 600], "ตกเบิก พ.ย. = 1,800 − 1,200");
+  // วันหยุดประจำสัปดาห์ที่ติด N01 ยังไม่นับ (กันเคส 2026-10-16)
+  const off = month("E1", 2026, 11, Array.from({ length: 30 }, (_, i) => i % 7 === 6 ? "N01" : "D01")).map((r, i) => i % 7 === 6 ? { ...r, Day_Type: "H", Check_In: "", Check_Out: "" } : r);
+  eq(one(off).monthlyRate, 0, "รหัส N01 ติดวันหยุด ยังไม่นับ");
 }
 
 console.log(`\n${P} passed, ${F} failed`);
