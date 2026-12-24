@@ -136,10 +136,11 @@ async function dayPage() {
     <div class="two mt">
       <div class="card"><div class="card-h"><div><div class="card-t">${I.pen}ใบลงชื่อ</div><div class="card-s">ลืมบัตร: พิมพ์เลขที่เขียนมา (4 ตัวท้ายก็ได้) หรือชื่อ แล้ว Enter · ผู้ติดต่อ/รับแทนกลุ่ม: ชื่อ + จำนวน</div></div></div>
         <div class="card-b">${W() ? entryForm() : ""}
-          <div class="tbl-wrap" style="margin-top:12px"><table class="tbl"><thead><tr><th>กล่อง</th><th>ประเภท</th><th>รหัส / รายการ</th><th class="r">มื้อ</th><th></th></tr></thead><tbody>
-          ${sheet.map(m => `<tr class="${m.billed ? "" : "zero"}"><td>${esc(boxLabel(m.box))}</td><td>${tag(m.cat)}</td><td><b>${esc(m.code || "")}</b> ${esc(regName(m))}${m.note ? `<div class="small muted">${esc(m.note)}</div>` : ""}</td>
+          ${sheet.length ? `<div style="display:flex;gap:8px;align-items:center;margin-top:12px"><input class="inp" id="sFind" style="flex:1" placeholder="🔍 ค้นในรายการที่คีย์แล้ววันนี้ — รหัส / เลขที่เขียน / ชื่อ" value="${esc(S.sqd === S.d ? S.sq || "" : "")}"><span class="small muted" id="sFindN">${sheet.length} รายการ</span></div>` : ""}
+          <div class="tbl-wrap" style="margin-top:12px"><table class="tbl"><thead><tr><th class="r">#</th><th>กล่อง</th><th>ประเภท</th><th>รหัส / รายการ</th><th class="r">มื้อ</th><th></th></tr></thead><tbody id="sRows">
+          ${sheet.map((m, i) => `<tr class="${m.billed ? "" : "zero"}" data-s="${esc([m.code, regName(m), m.note, boxLabel(m.box)].join(" ").toLowerCase())}"><td class="r small muted">${i + 1}</td><td>${esc(boxLabel(m.box))}</td><td>${tag(m.cat)}</td><td><b>${esc(m.code || "")}</b> ${esc(regName(m))}${m.note ? `<div class="small muted">${esc(m.note)}</div>` : ""}</td>
             <td class="r">${m.billed}</td><td class="r">${W() && !unitState(unitOf(m.box)).signed ? `<button class="btn btn-sm btn-ghost" data-del="${m.id}">${I.x}</button>` : ""}</td></tr>`).join("")
-            || `<tr><td colspan="5" class="empty">ยังไม่มีรายการจากใบลงชื่อ</td></tr>`}</tbody></table></div></div></div>
+            || `<tr><td colspan="6" class="empty">ยังไม่มีรายการจากใบลงชื่อ</td></tr>`}</tbody></table></div></div></div>
       <div class="card"><div class="card-h"><div><div class="card-t">${I.warn}ต้องตรวจ</div><div class="card-s">ใช้ภายใน — ไม่ขึ้นในใบที่ส่งสหกรณ์</div></div>${nChk ? `<span class="chip chip-amb">${nChk}</span>` : `<span class="chip chip-em">เรียบร้อย</span>`}</div>
         <div class="card-b chk">${checksHTML(chk)}</div></div>
     </div>
@@ -225,6 +226,18 @@ function wireDay(st) {
   $("#bSign") && ($("#bSign").onclick = () => signDay(st));
   $("#bSend") && ($("#bSend").onclick = () => sendDay());
   $("#bCopy") && ($("#bCopy").onclick = () => navigator.clipboard.writeText(S.D.link.url).then(() => toast("คัดลอกลิงก์แล้ว", "success")));
+  // ค้นในรายการที่คีย์แล้ว (user 2026-12-24: ลืมว่าคีย์ถึงไหน) — กรองในหน้า ไม่เรียกเซิร์ฟเวอร์
+  const sFind = $("#sFind");
+  if (sFind) {
+    const apply = () => {
+      S.sqd = S.d; const t = (S.sq = sFind.value).trim().toLowerCase().split(/\s+/).filter(Boolean), rows = [...document.querySelectorAll("#sRows tr[data-s]")];
+      let n = 0;
+      for (const r of rows) { const ok = t.every(w => r.dataset.s.includes(w)); r.style.display = ok ? "" : "none"; n += ok; }
+      $("#sFindN").textContent = t.length ? (n ? `พบ ${n} จาก ${rows.length}` : `ไม่พบ — ยังไม่ได้คีย์`) : `${rows.length} รายการ`;
+      $("#sFindN").style.color = t.length && !n ? "var(--red, #c0392b)" : "";
+    };
+    sFind.oninput = apply; if (S.sq && S.sqd === S.d) apply();
+  }
   // คีย์ใบลงชื่อ
   document.querySelectorAll("#eSeg button").forEach(b => b.onclick = () => { S.etype = b.dataset.t; dayPage(); });
   if (!$("#eAdd")) return;
