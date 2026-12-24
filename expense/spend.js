@@ -123,15 +123,20 @@ function downloadEml(to, subject, html, name, cc = "") {
   setTimeout(() => URL.revokeObjectURL(url), 2000);
 }
 // action: exp_review | exp_approve | exp_approved | exp_rejected
+const MAIL_WHY = { test_mode: "ระบบยังอยู่โหมดทดสอบ (MAIL_LIVE)", not_configured: "ตั้งค่าอีเมลไม่ครบ", auth_error: "รหัสแอปส่งเมล (Graph secret) ใช้ไม่ได้ — อาจหมดอายุ",
+                   graph_error: "Microsoft ปฏิเสธการส่ง", no_recipient: "ไม่มีอีเมลผู้รับ", no_template: "ไม่มีแบบอีเมล", outlook_mode: "ตั้งเป็นโหมด Outlook" };
 async function sendMail(inv, action, lines) {
+  let why = "";
   if (S.mail.mode === "auto") {
     try {
       const { data, error } = await supabase.functions.invoke("letter-notify", { body: { exp_id: inv.id, action } });
       if (error) throw error;
       if (data?.sent) return `ส่งอีเมลถึง ${data.to} แล้ว`;
-    } catch (_) { /* ใช้ไฟล์ .eml แทน */ }
+      why = (MAIL_WHY[data?.reason] || data?.reason || "ไม่ทราบสาเหตุ") + (data?.detail ? ` (${String(data.detail).slice(0, 140)})` : "");
+    } catch (e) { why = e?.message || String(e); }   // ใช้ไฟล์ .eml แทน — แต่บอกสาเหตุ (user 2026-12-24: เมลไม่ไปแล้วไม่รู้ตัว)
+    console.warn("letter-notify", action, why);
   }
-  const t = S.tpl.find(x => x.key === action); if (!t) return "แจ้งในระบบแล้ว";
+  const t = S.tpl.find(x => x.key === action); if (!t) return why ? `⚠️ ส่งอีเมลไม่สำเร็จ: ${why}` : "แจ้งในระบบแล้ว";
   const to = { exp_review: S.signers.find(s => s.user_id === inv.reviewer_id)?.email,
                exp_approve: S.signers.find(s => s.user_id === inv.approver_id)?.email }[action] || "";
   // ขออนุมัติ: ลิงก์อนุมัติไม่ต้อง login (ขอได้เฉพาะผู้ตรวจที่เพิ่งตรวจ) — ส่งถึงผู้อนุมัติคนเดียว ไม่ใส่ผู้รับเพิ่ม/สำเนา
@@ -141,7 +146,7 @@ async function sendMail(inv, action, lines) {
               link: token ? `${location.origin}/expense/approve.html?t=${token}` : `${location.origin}/expense/#/invoice/${inv.id}`,
               requester: inv.preparer?.name || "", approver: inv.approver?.name || signerName(inv.approver_id) };
   downloadEml(token ? mailList(to) : mailList(to, t.to_extra || ""), fill(t.subject, v, false), fill(t.html, v, true), `${inv.inv_no} ${action}.eml`, token ? "" : mailList(t.cc || ""));
-  return "ดาวน์โหลดไฟล์เมลแล้ว — เปิดใน Outlook แล้วกด Send";
+  return (why ? `⚠️ ส่งอีเมลอัตโนมัติไม่สำเร็จ: ${why} · ` : "") + "ดาวน์โหลดไฟล์เมลแล้ว — เปิดใน Outlook แล้วกด Send";
 }
 // กระดิ่งในระบบ HR (ตาราง notifications เดียวกัน) — กดแล้วเปิดใบนี้ในเว็บ HR Invoice Hub
 const notifyHR = (title, inv) => supabase.from("notifications").insert({ title, detail: `${inv.inv_no} · ${inv.vendor?.name || ""}`,

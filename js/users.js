@@ -33,7 +33,9 @@ export async function renderUsers() {
       <tbody id="usersBody"><tr><td colspan="5" class="text-center text-muted" style="padding:32px;">กำลังโหลด...</td></tr></tbody>
     </table>
   </div></div></div>
+  <div class="section pb-4" id="mailLog" style="display:none;"></div>
   <div class="section pb-4" id="secLog" style="display:none;"></div>`;
+  renderMailLog(7);
   renderSecurity(30);
 
   // ถ้ายังไม่ได้ติดตั้งตารางสิทธิ์ ให้ถอยไปใช้ 3 role เดิม
@@ -160,6 +162,41 @@ export async function renderUsers() {
       }
     };
   };
+}
+
+// ---- บันทึกการส่งอีเมล (Azure เท่านั้น: /api/admin/maillog, admin) — user 2026-12-24: เมลไม่ไปแล้วไม่มีใครรู้สาเหตุ
+const MAIL_ACT = { exp_review: "Invoice Hub · ขอตรวจ", exp_approve: "Invoice Hub · ขออนุมัติ", exp_approved: "Invoice Hub · อนุมัติแล้ว",
+  exp_rejected: "Invoice Hub · ส่งกลับ", test: "ทดสอบส่งเมล", deliver: "เมลจากระบบ", request: "หนังสือ HR · ขออนุมัติ", approved: "หนังสือ HR · อนุมัติแล้ว",
+  rejected: "หนังสือ HR · ส่งกลับ", ec_sign: "สัญญาจ้าง · ขอลงนาม", ec_signed: "สัญญาจ้าง · ลงนามแล้ว", ec_rejected: "สัญญาจ้าง · ส่งกลับ" };
+const MAIL_REASON = { test_mode: "โหมดทดสอบ (MAIL_LIVE ไม่ใช่ 1)", outlook_mode: "ตั้งเป็นโหมด Outlook", not_configured: "ตั้งค่าไม่ครบ",
+  auth_error: "รหัสแอปส่งเมลใช้ไม่ได้ (secret หมดอายุ/ผิด)", graph_error: "Microsoft ปฏิเสธการส่ง", no_recipient: "ไม่มีอีเมลผู้รับ",
+  no_template: "ไม่มีแบบอีเมล", refused: "ระบบไม่ยอมส่ง", server_error: "ระบบผิดพลาด" };
+async function renderMailLog(days) {
+  const box = document.getElementById("mailLog");
+  if (!box) return;
+  let d;
+  try {
+    const r = await fetch(`/api/admin/maillog?days=${days}`, { credentials: "same-origin" });
+    if (!r.ok) return;
+    d = await r.json();
+  } catch { return; }
+  const rows = d.rows || [], bad = rows.filter(x => !x.sent);
+  box.style.display = "";
+  box.innerHTML = `
+  <div class="page-header" style="margin-top:8px;">
+    <div><div class="page-heading" style="font-size:18px;">✉️ บันทึกการส่งอีเมล</div>
+      <div class="page-sub">ทุกครั้งที่ระบบพยายามส่งเมล · ส่งแล้ว ${rows.length - bad.length} · <b style="color:${bad.length ? "var(--red)" : "inherit"};">ส่งไม่สำเร็จ ${bad.length}</b> (เวลาไทย · เริ่มบันทึก 24 ธ.ค. 2026)</div></div>
+    <select class="filter-select" id="mailDays">${[1, 7, 30, 90].map(n => `<option value="${n}" ${n === days ? "selected" : ""}>${n} วันล่าสุด</option>`).join("")}</select>
+  </div>
+  <div class="card"><div class="table-wrap" style="max-height:360px;overflow:auto;"><table class="data-table">
+    <thead><tr><th>เวลา</th><th>เรื่อง</th><th>เอกสาร</th><th>ถึง</th><th>ผล</th><th>ผู้กด</th></tr></thead>
+    <tbody>${rows.length ? rows.map(x => `<tr${x.sent ? "" : ` style="background:#fff1f0;"`}>
+      <td style="white-space:nowrap;">${secTime(x.at)}</td><td>${esc(MAIL_ACT[x.action] || x.action || "–")}</td><td>${esc(x.ref || "–")}</td>
+      <td style="font-size:12px;">${esc(x.to_list || "–")}</td>
+      <td>${x.sent ? `<span style="color:var(--green);font-weight:600;">✓ ส่งแล้ว</span>` : `<span style="color:var(--red);font-weight:600;">✗ ${esc(MAIL_REASON[x.reason] || x.reason || "ไม่สำเร็จ")}</span>${x.detail ? `<div class="text-muted" style="font-size:11px;max-width:360px;">${esc(x.detail)}</div>` : ""}`}</td>
+      <td style="font-size:12px;">${esc(x.by_email || "–")}</td></tr>`).join("") : `<tr><td colspan="6" class="text-center text-muted" style="padding:20px;">ยังไม่มีการส่งเมลในช่วงนี้</td></tr>`}</tbody>
+  </table></div></div>`;
+  box.querySelector("#mailDays").onchange = e => renderMailLog(+e.target.value);
 }
 
 // ---- บันทึกความปลอดภัย (Azure เท่านั้น: /api/admin/security, admin) — ใครเข้าระบบ / ใครพยายามเข้า / IP ที่บล็อก

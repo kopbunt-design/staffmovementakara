@@ -72,7 +72,74 @@ def one(cur, table, where, *a):
     return db.decode_row(table, r[0]) if r else None
 
 
+_log_ok = False
+
+
+def log(action, ref, by, res):
+    """mail_log: every send attempt with its result (user 2026-12-24: mail stopped and nobody could tell why).
+    Own connection + commit; never breaks the caller."""
+    global _log_ok
+    try:
+        cn = db.connect(None, bypass=True)
+        try:
+            cur = cn.cursor()
+            if not _log_ok:
+                cur.execute("""IF OBJECT_ID('dbo.mail_log') IS NULL
+                               CREATE TABLE dbo.mail_log (id BIGINT IDENTITY PRIMARY KEY, at DATETIMEOFFSET NOT NULL DEFAULT SYSDATETIMEOFFSET(),
+                                 action NVARCHAR(40) NULL, ref NVARCHAR(200) NULL, by_email NVARCHAR(320) NULL, to_list NVARCHAR(1000) NULL,
+                                 sent BIT NOT NULL, reason NVARCHAR(60) NULL, detail NVARCHAR(600) NULL)""")
+                _log_ok = True
+            res = res or {}
+            cur.execute("INSERT INTO dbo.mail_log (action, ref, by_email, to_list, sent, reason, detail) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                        (action or "")[:40], (str(ref) if ref is not None else "")[:200], (by or "")[:320],
+                        str(res.get("to") or res.get("would_send_to") or "")[:1000], 1 if res.get("sent") else 0,
+                        str(res.get("reason") or "")[:60], str(res.get("detail") or "")[:600])
+            cn.commit()
+        finally:
+            cn.close()
+    except Exception:
+        pass
+
+
+def recent_log(days=7):
+    cn = db.connect(None, bypass=True)
+    try:
+        cur = cn.cursor()
+        if cur.execute("SELECT OBJECT_ID('dbo.mail_log')").fetchone()[0] is None:
+            return []
+        return db.rows(cur.execute(
+            "SELECT TOP 500 at, action, ref, by_email, to_list, sent, reason, detail FROM dbo.mail_log "
+            "WHERE at > DATEADD(day, ?, SYSDATETIMEOFFSET()) ORDER BY at DESC", -int(days)))
+    finally:
+        cn.close()
+
+
+_REFS = ("exp_id", "ec_id", "paf_id", "letter_id", "fund_id", "pr_month", "exp_token", "ec_token", "paf_token", "pr_token")
+
+
 def handle(admin_cn, user_cn, uid, email, body, app_url):
+    """wrapper: run _handle and write every send attempt to mail_log (file-link calls are not mail → not logged)."""
+    meta = {}
+    action = str(body.get("action") or "")
+    files = action.endswith("_files")
+    k = next((k for k in _REFS if body.get(k)), None)
+    ref0 = f"{k}={str(body[k])[:12]}" if k else ""
+    by = email or ("(ลิงก์อีเมล)" if any(body.get(x) for x in ("exp_token", "ec_token", "paf_token", "pr_token")) else "")
+    try:
+        res = _handle(admin_cn, user_cn, uid, email, body, app_url, meta)
+    except Fail as e:
+        if not files:
+            log(action, meta.get("doc") or ref0, by, {"sent": False, "reason": "refused", "detail": str(e), "to": meta.get("to")})
+        raise
+    except Exception as e:
+        log(action, meta.get("doc") or ref0, by, {"sent": False, "reason": "server_error", "detail": f"{type(e).__name__}: {e}", "to": meta.get("to")})
+        raise
+    if isinstance(res, dict) and "sent" in res:
+        log(action or meta.get("action"), meta.get("doc") or ref0, by, {**res, "to": res.get("to") or res.get("would_send_to") or meta.get("to")})
+    return res
+
+
+def _handle(admin_cn, user_cn, uid, email, body, app_url, meta):
     """admin_cn bypasses row security; user_cn is the caller's own connection (None without login)."""
     A = admin_cn.cursor()
     U = user_cn.cursor() if user_cn else None
@@ -139,6 +206,7 @@ def handle(admin_cn, user_cn, uid, email, body, app_url):
         if not t:
             return False
         out.update(subject=fill(t["subject"], v, False), html=fill(t["html"], v, True), extra=lst(t.get("to_extra")), cc=lst(t.get("cc")))
+        meta["doc"] = v.get("doc_no") or meta.get("doc")
         return True
 
     def read_as_caller(table, where, *a):
@@ -339,6 +407,7 @@ def handle(admin_cn, user_cn, uid, email, body, app_url):
             return {"sent": False, "reason": "no_template"}
 
     to_all = list(dict.fromkeys(lst(out["to"]) + out["extra"]))
+    meta["to"] = ", ".join(to_all); meta["action"] = action
     if not to_all:
         return {"sent": False, "reason": "no_recipient"}
     # Until the switch-over Azure is a test copy: mail goes out only when the App Service setting MAIL_LIVE=1,
@@ -360,9 +429,15 @@ def config(ms):
             "sender": env("MAIL_SENDER") or ms.get("sender")}
 
 
-def deliver(ms, to, cc, subject, html):
+def deliver(ms, to, cc, subject, html, action="deliver", ref=None, by=None):
     """send one mail from server code (e.g. tax.py) with the same rules as handle():
-    outlook mode → not sent · MAIL_LIVE != 1 → not sent (test copy) · returns {sent, to | reason, detail}"""
+    outlook mode → not sent · MAIL_LIVE != 1 → not sent (test copy) · returns {sent, to | reason, detail} · logged in mail_log"""
+    res = _deliver(ms, to, cc, subject, html)
+    log(action, ref or (subject or "")[:200], by, {**res, "to": res.get("to") or res.get("would_send_to") or ", ".join(x for x in (to or []) if x)})
+    return res
+
+
+def _deliver(ms, to, cc, subject, html):
     if (ms or {}).get("mode") != "auto":
         return {"sent": False, "reason": "outlook_mode"}
     cfg = config(ms or {})

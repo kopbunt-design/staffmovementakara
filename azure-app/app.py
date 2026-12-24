@@ -574,6 +574,13 @@ def admin_security(request: Request, days: int = 7):
     return guard.overview(max(1, min(days, 90)))
 
 
+@api.get("/api/admin/maillog")
+def admin_maillog(request: Request, days: int = 7):
+    """Mail log: every send attempt (letter-notify + server mails) with result / reason (mail.log)."""
+    _admin(request)[0].close()
+    return {"rows": mail.recent_log(max(1, min(days, 90)))}
+
+
 @api.post("/api/admin/security/block")
 async def admin_security_block(request: Request):
     """{ip, on: true|false, reason?, hours?} — hours empty = until removed."""

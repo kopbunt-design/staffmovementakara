@@ -35,7 +35,9 @@ that calls `/api/*`.
   role/perms filled in — the SQL user may neither create security policies nor run user functions.
 - `rpc.py` = all 52 RPCs ported; `hooks.py` = the 25 triggers (flags like `exp.flow` = old `set_config`);
   `mail.py` = `letter-notify` via Graph (TigerSoft app, secret in Key Vault `TIGERSOFTMAILSECRET`; sends only
-  with App Service setting `MAIL_LIVE=1`); `storage.py` = Blob via managed identity, signed links `/api/file`.
+  with App Service setting `MAIL_LIVE=1`); every send attempt (letter-notify + `deliver`) goes to table `mail_log` (created on first use) with result/reason —
+  admin view `GET /api/admin/maillog`, shown on the users page "✉️ บันทึกการส่งอีเมล" (user 2026-12-24: mail stopped silently; the Invoice Hub
+  toast now also says why the automatic mail failed before falling back to .eml); `storage.py` = Blob via managed identity, signed links `/api/file`.
 - **A new SQL file / table / function in Supabase style no longer deploys itself**: schema changes go into
   `azure-app` (regenerate `schema_full.sql`/`tables.json` or add DDL), new RPCs into `rpc.py`, new triggers into
   `hooks.py`, new policies into `security_rules.json`.
