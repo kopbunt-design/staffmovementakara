@@ -7,7 +7,7 @@
 //   ห้าม import js/app.js
 // ============================================================================
 import { supabase } from "../js/supabase-config.js";
-import { parseSheet, pickLatest, diffImport, monthly, expiring, activeAt, lastDay, EXPIRY_DAYS } from "../js/sub-calc.js";
+import { parseSheet, pickLatest, diffImport, isCardReport, parseCardReport, resolveCardRows, monthly, expiring, activeAt, lastDay, EXPIRY_DAYS } from "../js/sub-calc.js";
 
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const n0 = v => Number(v || 0).toLocaleString("en-US");
@@ -265,7 +265,7 @@ function renderImport() {
   $("#spMain").innerHTML = head("นำเข้าไฟล์ข้อมูลบัตรผู้รับเหมา", "เลือกโฟลเดอร์ SUB ทั้งโฟลเดอร์ — ระบบใช้ไฟล์ที่แก้ล่าสุดของแต่ละบริษัท แล้วให้ดูก่อนบันทึก") + `
     <div class="card card-b"><div class="docs"><label class="btn btn-p" style="cursor:pointer">${dl}เลือกโฟลเดอร์ SUB<input type="file" id="dir" webkitdirectory multiple hidden></label>
       <label class="btn btn-s" style="cursor:pointer">เลือกไฟล์ทีละบริษัท<input type="file" id="files" accept=".xlsx,.xls" multiple hidden></label>
-      <span class="hint">เลือกไฟล์ทีละบริษัท: ใช้ชื่อบริษัทจากชื่อไฟล์ ("ข้อมูลบัตรผู้รับเหมา - ชื่อบริษัท")</span></div></div><div id="prev"></div>`;
+      <span class="hint">เลือกไฟล์ทีละบริษัท: ใช้ชื่อบริษัทจากชื่อไฟล์ ("ข้อมูลบัตรผู้รับเหมา - ชื่อบริษัท") · ไฟล์รายงานบัตร (subcard-report) เลือกได้ที่ปุ่มนี้ — ระบบรู้เอง</span></div></div><div id="prev"></div>`;
   const go = async (list, byDir) => {
     if (!window.XLSX) return toast("กรุณารอโหลด library", "err");
     const files = [...list].map(f => ({ f, path: f.webkitRelativePath || f.name, lastModified: f.lastModified }));
@@ -275,6 +275,14 @@ function renderImport() {
     const parsed = [];
     for (const p of picks) {
       const wb = window.XLSX.read(new Uint8Array(await p.file.f.arrayBuffer()), { type: "array", cellDates: false });
+      // ไฟล์รายงานบัตรจากระบบบัตร (ทุกบริษัทในไฟล์เดียว) → แยกเป็นรายบริษัทตามทะเบียน
+      const crSheet = wb.SheetNames.map(sh => window.XLSX.utils.sheet_to_json(wb.Sheets[sh], { header: 1, raw: true, defval: "" })).find(isCardReport);
+      if (crSheet) {
+        const m = p.file.path.match(/(20\d{2})(\d{2})(\d{2})/), date = m ? `${m[1]}-${m[2]}-${m[3]}` : new Date(p.file.lastModified).toISOString().slice(0, 10);
+        const rs = resolveCardRows(parseCardReport(crSheet).rows, S.workers, S.companies);
+        for (const co of [...new Set(rs.map(r => r.company))]) parsed.push({ folder: co, file: p.file, rows: rs.filter(r => r.company === co), date, card: true });
+        continue;
+      }
       // ชีตแรกที่อ่านได้ (Winai มี "อัพเดท" กับ "เก่า" — ชีตอัพเดทอยู่ก่อน)
       let res = { rows: [], error: "ไม่มีชีต" };
       for (const sh of wb.SheetNames) { res = parseSheet(window.XLSX.utils.sheet_to_json(wb.Sheets[sh], { header: 1, raw: false, defval: "" }), p.folder, folders); if (!res.error) break; }
@@ -295,7 +303,8 @@ function preview(parsed) {
   const byCo = n => ({ add: d.add.filter(r => r.company === n).length, upd: d.update.filter(u => u.row.company === n).length, left: d.add.filter(r => r.company === n && r.status === "left").length + d.update.filter(u => u.row.company === n && u.changes.status === "left").length,
     miss: d.missing.filter(w => w.company_id === names.get(n.toLowerCase())?.id).length, same: d.same.filter(u => u.row.company === n).length });
   const cos = [...new Set(rows.map(r => r.company))].sort();
-  const moved = rows.filter(r => r.movedFrom), noSub = rows.filter(r => !r.sub_no);
+  const moved = rows.filter(r => r.movedFrom), noSub = rows.filter(r => !r.sub_no), card = parsed.some(p => p.card);
+  const regLeft = rows.filter(r => r.regLeft), reStart = d.update.filter(u => u.changes.start_date && u.before.start_date);
   $("#prev").innerHTML = `<div class="card card-b" style="margin-top:16px"><div class="card-h"><div class="t"><b>ตรวจก่อนบันทึก</b><span>${parsed.length} ไฟล์ · ${n0(rows.length)} แถว</span></div></div>
     ${parsed.filter(p => p.error).map(p => `<div class="ck block"><div class="t"><b>${esc(p.folder)}</b><span>${esc(p.file.path)}: ${esc(p.error)}</span></div></div>`).join("")}
     <div>${parsed.filter(p => !p.error).map(p => { const s = byCo(p.folder); return `<div class="imp"><b>${esc(p.folder)}${newCos.includes(p.folder) ? ' <span class="bd b">บริษัทใหม่</span>' : ""}</b>
@@ -305,23 +314,27 @@ function preview(parsed) {
     ${moved.length ? `<div class="ck info" style="margin-top:12px"><div class="t"><b>ช่อง Company เป็นบริษัทอื่น ${moved.length} คน — ลงทะเบียนตามช่อง Company</b><span>${moved.map(r => `${esc(r.sub_no || r.first_name)}: อยู่ในโฟลเดอร์ ${esc(r.movedFrom)} → ${esc(r.company)}`).join(" · ")}</span></div></div>` : ""}
     ${d.missing.length ? `<label class="opt" style="margin-top:12px"><input type="checkbox" id="markLeft"><div><b>คนที่อยู่ในทะเบียนแต่ไม่อยู่ในไฟล์ล่าสุด ${d.missing.length} คน — ตั้งเป็น “ออกแล้ว”</b>
       <div class="hint">วันทำงานวันสุดท้าย <input type="date" id="leftDay" class="in" style="width:160px;display:inline-block" value="${todayISO()}"> · ไม่ติ๊ก = คงสถานะเดิม</div></div></label>` : ""}
-    <div class="hint" style="margin-top:12px">คนที่หมายเหตุว่า “ออก” แต่ไม่มีวันที่ จะใช้วันที่ของไฟล์เป็นวันทำงานวันสุดท้ายโดยประมาณ (แก้ได้ทีหลัง) · คนใหม่ไม่ใส่วันเริ่ม (ไม่รู้วันจริง) ยกเว้นติ๊กด้านล่าง</div>
-    <label class="opt" style="margin-top:8px"><input type="checkbox" id="setStart" ${S.workers.length ? "checked" : ""}><div><b>ใส่วันเริ่ม = วันที่ของไฟล์ ให้คนที่เพิ่มใหม่</b><div class="hint">ติ๊กเมื่อเป็นการอัปเดตรายเดือน (คนใหม่ = เพิ่งเข้า) · นำเข้าครั้งแรกไม่ต้องติ๊ก</div></div></label>
+    ${regLeft.length ? `<div class="ck warn" style="margin-top:12px"><div class="t"><b>ทะเบียนว่าออกแล้ว แต่บัตรยังใช้งาน ${regLeft.length} คน — ไม่เปลี่ยนให้ ตรวจเองที่หน้ารายชื่อ</b><span>${regLeft.map(r => `${esc(r.sub_no)} ${esc(r.first_name)}`).join(" · ")}</span></div></div>` : ""}
+    ${card ? `<div class="hint" style="margin-top:12px">ไฟล์รายงานบัตร: ใช้ชื่อภาษาอังกฤษ · บริษัทคงตามทะเบียน · ช่องว่างหรือ “-” ในไฟล์ไม่ลบของเดิม · สถานะ “รอตัดระบบ” = ออก (วันทำงานวันสุดท้าย = วันพ้นสภาพในไฟล์) · “บัตรหาย” ยังนับว่าทำงาน · ชื่อไทย/เพศ/อายุไม่เก็บ</div>
+      ${reStart.length ? `<label class="opt" style="margin-top:8px"><input type="checkbox" id="reStart" checked><div><b>แก้วันเริ่มเป็นวันที่เข้าทำงานจากระบบบัตร ${reStart.length} คน</b><div class="hint">วันเดิมส่วนใหญ่เป็นวันที่ของไฟล์ตอนนำเข้า (โดยประมาณ) · รายงานรายเดือนย้อนหลังจะเปลี่ยนตาม · ไม่ติ๊ก = เติมเฉพาะคนที่วันเริ่มยังว่าง</div></div></label>` : ""}`
+    : `<div class="hint" style="margin-top:12px">คนที่หมายเหตุว่า “ออก” แต่ไม่มีวันที่ จะใช้วันที่ของไฟล์เป็นวันทำงานวันสุดท้ายโดยประมาณ (แก้ได้ทีหลัง) · คนใหม่ไม่ใส่วันเริ่ม (ไม่รู้วันจริง) ยกเว้นติ๊กด้านล่าง</div>
+    <label class="opt" style="margin-top:8px"><input type="checkbox" id="setStart" ${S.workers.length ? "checked" : ""}><div><b>ใส่วันเริ่ม = วันที่ของไฟล์ ให้คนที่เพิ่มใหม่</b><div class="hint">ติ๊กเมื่อเป็นการอัปเดตรายเดือน (คนใหม่ = เพิ่งเข้า) · นำเข้าครั้งแรกไม่ต้องติ๊ก</div></div></label>`}
     <div style="display:flex;justify-content:flex-end;margin-top:16px"><button class="btn btn-p" id="apply">บันทึก ${d.add.length + d.update.length} รายการ</button></div></div>`;
   $("#apply").onclick = async () => {
     const btn = $("#apply"); btn.disabled = true; btn.textContent = "กำลังบันทึก…";
     try {
       for (const n of newCos) { await q(supabase.from("sub_companies").insert({ name: n, legal_name: rows.find(r => r.company === n && r.legal_name)?.legal_name || null })); }
       await loadAll(); const real = new Map(S.companies.map(c => [c.name.toLowerCase(), c.id]));
-      const setStart = $("#setStart").checked;
+      const setStart = !!$("#setStart")?.checked, reStartOn = !card || !!$("#reStart")?.checked, why = r => r.card_status ? `สถานะบัตร: ${r.card_status}` : "จากหมายเหตุในไฟล์ (วันที่โดยประมาณ)";
       const pick = r => ({ company_id: real.get(r.company.toLowerCase()), sub_no: r.sub_no, ac_no: r.ac_no, card_no: r.card_no, title: r.title, first_name: r.first_name, last_name: r.last_name, team: r.team, area: r.area,
-        village: r.village, subdistrict: r.subdistrict, district: r.district, province: r.province, nationality: r.nationality, remark: r.remark, source_file: r._file });
-      const ins = d.add.map(r => ({ ...pick(r), status: r.status, left_on: r.status === "left" ? r._date : null, left_reason: r.status === "left" ? "จากหมายเหตุในไฟล์ (วันที่โดยประมาณ)" : null, start_date: setStart && r.status === "active" ? r._date : null }));
+        village: r.village, subdistrict: r.subdistrict, district: r.district, province: r.province, nationality: r.nationality || "Thai", position: r.position || null, remark: r.remark || null, source_file: r._file });
+      const ins = d.add.map(r => ({ ...pick(r), status: r.status, left_on: r.status === "left" ? r.left_on || r._date : null, left_reason: r.status === "left" ? why(r) : null, start_date: r.start_date || (setStart && r.status === "active" ? r._date : null) }));
       for (let i = 0; i < ins.length; i += 500) await q(supabase.from("sub_workers").insert(ins.slice(i, i + 500)));
       for (const u of d.update) {
         const ch = { ...u.changes, source_file: u.row._file, updated_at: new Date().toISOString() };
+        if (!reStartOn && u.before.start_date) delete ch.start_date;
         if (ch.company_id && ch.company_id < 0) ch.company_id = real.get(u.row.company.toLowerCase());
-        if (ch.status === "left") { ch.left_on = u.row._date; ch.left_reason = "จากหมายเหตุในไฟล์ (วันที่โดยประมาณ)"; }
+        if (ch.status === "left") { ch.left_on = u.row.left_on || u.row._date; ch.left_reason = why(u.row); }
         await q(supabase.from("sub_workers").update(ch).eq("id", u.id));
       }
       if ($("#markLeft")?.checked) { const day = $("#leftDay").value || todayISO();

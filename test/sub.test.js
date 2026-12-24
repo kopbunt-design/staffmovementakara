@@ -3,7 +3,7 @@
 ObjC.import('Foundation');
 const read = p => $.NSString.stringWithContentsOfFileEncodingError(p, $.NSUTF8StringEncoding, null).js;
 const ROOT = $.NSFileManager.defaultManager.currentDirectoryPath.js;
-const M = new Function(read(`${ROOT}/js/sub-calc.js`).replace(/^export /gm, "") + "; return { normTitle, noteFlags, parseSheet, pickLatest, diffImport, monthly, expiring, activeAt };")();
+const M = new Function(read(`${ROOT}/js/sub-calc.js`).replace(/^export /gm, "") + "; return { normTitle, noteFlags, parseSheet, pickLatest, diffImport, monthly, expiring, activeAt, isCardReport, parseCardReport, resolveCardRows, crDate };")();
 let P = 0, F = 0;
 const eq = (a, b, m) => { if (JSON.stringify(a) === JSON.stringify(b)) P++; else { F++; console.log("FAIL " + m + "\n  got =" + JSON.stringify(a) + "\n  want=" + JSON.stringify(b)); } };
 
@@ -55,5 +55,23 @@ eq(r.total.opening + r.total.joined - r.total.left, r.total.ending, "ยอด�
 eq(M.expiring({ status: "active", card_expiry: "2026-11-01", induction_expiry: "2027-06-01", medical_expiry: "2026-10-01", licenses: [{ name: "ปั้นจั่น", expiry: "2026-10-20" }] }, "2026-10-15").map(x => [x.label, x.left]),
   [["ใบรับรองแพทย์", -14], ["ปั้นจั่น", 5], ["บัตรเข้าพื้นที่", 17]], "เอกสารหมด/ใกล้หมด เรียงจากด่วนสุด");
 eq(M.expiring({ status: "left", card_expiry: "2026-10-01" }, "2026-10-15"), [], "คนออกแล้วไม่เตือน");
+
+// ไฟล์รายงานบัตร (subcard-report) — ชื่ออังกฤษ · บริษัทตามทะเบียน · คำนำหน้าเดิมที่เข้ากันได้ไม่เปลี่ยน
+const CRH = ["รหัสบัตร", "รหัสพนักงานของบริษัท", "คำนำหน้า", "ชื่อ", "นามสกุล", "Name", "Surname", "บริษัท", "ตำแหน่ง", "เพศ", "อายุ", "วันที่เข้าทำงาน", "สถานะบัตร", "วันพ้นสภาพ", "หมู่", "ตำบล", "อำเภอ", "จังหวัด"];
+const crRows = [["สรุป"], CRH,
+  ["sub0001", "", "นางสาว", "สุดา", "ทดสอบ", "Suda", "Test", "บริษัท อัลฟา จำกัด", "ช่าง", "หญิง", 30, 46051, "ใช้งาน", "", "8", "เขาเจ็ดลูก", "ทับคล้อ", "พิจิตร"],
+  ["SUB0002", "", "นาย", "สมชาย", "ทดสอบ", "Somchai", "Test", "บริษัท อัลฟา จำกัด", "", "ชาย", 40, "2026-03-01", "รอตัดระบบ", "9/11/2026", "-", "", "", ""],
+  ["SUB0003", "", "นาย", "ใหม่", "ทดสอบ", "Mai", "Test", "บริษัท อัลฟา จำกัด", "", "ชาย", 22, "1/12/2569", "บัตรหาย", "", "", "", "", ""],
+  ["SUB0004", "", "นาง", "ก", "ข", "Ko", "Kho", "บริษัท ใหม่ จำกัด", "", "หญิง", 50, "", "ใช้งาน", "", "", "", "", ""], ["", "รวม"]];
+eq(M.isCardReport(crRows) && !M.isCardReport(rows), true, "แยกไฟล์รายงานบัตรออกจากไฟล์โฟลเดอร์");
+const cr = M.parseCardReport(crRows).rows;
+eq(cr.map(r => [r.sub_no, r.start_date, r.status, r.left_on, r.village]), [["SUB0001", "2026-01-29", "active", null, "8"], ["SUB0002", "2026-03-01", "left", "2026-11-09", null],
+  ["SUB0003", "2026-12-01", "active", null, null], ["SUB0004", null, "active", null, null]], "วันที่ serial/ISO/พ.ศ. · รอตัดระบบ = ออก · บัตรหาย = ยังทำงาน · '-' = ว่าง");
+const ex = [{ id: 1, company_id: 7, sub_no: "SUB0001", title: "Ms.", first_name: "Suda", last_name: "Test", status: "active" },
+  { id: 2, company_id: 7, sub_no: "SUB0002", title: "Ms.", first_name: "Somchai", last_name: "Test", status: "left" }];
+const rc = M.resolveCardRows(cr, ex, [{ id: 7, name: "Alpha" }, { id: 8, name: "Beta", legal_name: "บริษัท ใหม่ จำกัด" }]);
+eq(rc.map(r => [r.company, r.title]), [["Alpha", "Ms."], ["Alpha", "Mr."], ["Alpha", "Mr."], ["Beta", "Mrs."]], "บริษัทจากทะเบียน/คนในไฟล์ที่ชื่อบริษัทไทยเดียวกัน/legal_name · Ms.=นางสาวคงเดิม · Ms.≠นาย");
+const dd = M.diffImport(ex, rc, n => ({ Alpha: 7, Beta: 8 })[n]);
+eq([dd.add.map(r => r.sub_no), dd.update.map(u => Object.keys(u.changes).sort())], [["SUB0003", "SUB0004"], [["district", "position", "province", "start_date", "subdistrict", "village"], ["start_date", "title"]]], "เติมตำแหน่ง/วันเริ่ม/ที่อยู่ · คนออกแล้วไม่ถูกตั้งออกซ้ำ");
 
 console.log(F === 0 ? `ผ่านทั้งหมด ${P} เคส` : `ผ่าน ${P} · ตก ${F}`);

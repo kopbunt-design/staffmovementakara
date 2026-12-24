@@ -63,7 +63,7 @@ export function pickLatest(files) {
 }
 
 // เทียบกับทะเบียน: จับคู่ด้วย SUB No. ก่อน ไม่มีค่อยใช้ ชื่อ+สกุล+บริษัท
-export const COMPARE = ["sub_no", "ac_no", "card_no", "title", "first_name", "last_name", "team", "area", "village", "subdistrict", "district", "province", "nationality"];
+export const COMPARE = ["sub_no", "ac_no", "card_no", "title", "first_name", "last_name", "team", "area", "village", "subdistrict", "district", "province", "nationality", "position", "start_date"];
 export function diffImport(existing, incoming, companyIdOf) {
   const bySub = new Map(existing.filter(w => w.sub_no).map(w => [w.sub_no.toUpperCase(), w]));
   const byName = new Map(existing.map(w => [`${w.company_id}|${key(w.first_name)}|${key(w.last_name)}`, w]));
@@ -115,4 +115,51 @@ export function expiring(w, today, days = EXPIRY_DAYS) {
   for (const [k, l] of DOCS) chk(l, w[k]);
   for (const x of w.licenses || []) chk(x.name || "ใบอนุญาต", x.expiry);
   return out.sort((a, b) => a.left - b.left);
+}
+
+// ---------------------------------------------------------------- ไฟล์รายงานบัตร (subcard-report-YYYYMMDD.xlsx, ผู้ใช้ 2026-12-24)
+// ระบบบัตรส่งออกมา ชีต "รายชื่อ": รหัสบัตร (= SUB No.) · คำนำหน้า (ไทย) · ชื่อ/นามสกุล (ไทย) · Name/Surname · บริษัท (ชื่อจดทะเบียนภาษาไทย)
+//   · ตำแหน่ง · วันที่เข้าทำงาน · สถานะบัตร (ใช้งาน / รอตัดระบบ / บัตรหาย) · วันพ้นสภาพ · หมู่ · ตำบล · อำเภอ · จังหวัด
+// ทะเบียนเก็บชื่ออังกฤษ → ใช้ Name/Surname · บริษัท = บริษัทเดิมของ SUB No. นั้น (คนใหม่: เทียบชื่อไทยกับคนที่รู้บริษัทแล้วในไฟล์เดียวกัน)
+const CR = { sub: /^รหัสบัตร$/, title: /^คำนำหน้า$/, first: /^name$/i, last: /^surname$/i, company: /^บริษัท$/, position: /^ตำแหน่ง$/, start: /^วันที่เข้าทำงาน/,
+  card: /^สถานะบัตร/, left: /^วันพ้นสภาพ/, village: /^หมู่$/, subdistrict: /^ตำบล/, district: /^อำเภอ/, province: /^จังหวัด/ };
+const crHead = rows => rows.findIndex(r => (r || []).some(c => CR.sub.test(clean(c))) && (r || []).some(c => CR.company.test(clean(c))));
+export const isCardReport = rows => crHead(rows) >= 0;
+// วันที่: Date · เลข serial ของ Excel · "YYYY-MM-DD" · "D/M/YYYY" (ปี พ.ศ. ได้)
+export function crDate(v) {
+  if (v == null || v === "") return null;
+  if (v instanceof Date) return isNaN(v) ? null : `${v.getFullYear()}-${String(v.getMonth() + 1).padStart(2, "0")}-${String(v.getDate()).padStart(2, "0")}`;
+  if (typeof v === "number") return v > 20000 && v < 80000 ? new Date(Math.round((v - 25569) * 864e5)).toISOString().slice(0, 10) : null;
+  const s = clean(v); let m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+  if (m) return `${+m[1] > 2400 ? m[1] - 543 : m[1]}-${m[2].padStart(2, "0")}-${m[3].padStart(2, "0")}`;
+  m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+  return m ? `${+m[3] > 2400 ? m[3] - 543 : m[3]}-${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")}` : null;
+}
+const blank = v => !v || /^[-0]$/.test(v);
+export function parseCardReport(rows) {
+  const hi = crHead(rows); if (hi < 0) return { rows: [], error: "ไม่พบหัวตาราง (รหัสบัตร / บริษัท)" };
+  const col = {}; rows[hi].forEach((c, i) => { for (const [k, re] of Object.entries(CR)) if (col[k] == null && re.test(clean(c))) col[k] = i; });
+  const raw = (r, k) => col[k] == null ? null : r[col[k]], g = (r, k) => { const v = clean(raw(r, k)); return blank(v) ? "" : v; };
+  const out = [];
+  for (const r of rows.slice(hi + 1)) {
+    if (!r || !g(r, "sub")) continue;
+    const card = g(r, "card"), left = /ตัด|ยกเลิก|พ้น|ออก/.test(card);
+    out.push({ sub_no: g(r, "sub").toUpperCase(), legal: g(r, "company"), title_th: g(r, "title"), first_name: g(r, "first"), last_name: g(r, "last") || null,
+      position: g(r, "position") || null, start_date: crDate(raw(r, "start")), card_status: card, status: left ? "left" : "active", left_on: left ? crDate(raw(r, "left")) : null,
+      village: g(r, "village") || null, subdistrict: g(r, "subdistrict") || null, district: g(r, "district") || null, province: g(r, "province") || null });
+  }
+  return { rows: out };
+}
+const TH_TITLE = { "นาย": "Mr.", "นาง": "Mrs.", "นางสาว": "Miss", "น.ส.": "Miss" };
+const FITS = { "Mr.": ["นาย"], "Mrs.": ["นาง"], "Miss": ["นางสาว", "น.ส."], "Ms.": ["นางสาว", "น.ส.", "นาง"] };
+// ใส่บริษัท (ชื่อในทะเบียน) + คำนำหน้าอังกฤษ — คำนำหน้าเดิมที่เข้ากันได้ (Ms. = นางสาว) ไม่เปลี่ยน
+export function resolveCardRows(rows, existing, companies) {
+  const bySub = new Map(existing.filter(w => w.sub_no).map(w => [w.sub_no.toUpperCase(), w]));
+  const coName = new Map(companies.map(c => [c.id, c.name])), votes = new Map();
+  for (const r of rows) { const w = bySub.get(r.sub_no); if (w && coName.has(w.company_id)) { const m = votes.get(r.legal) || new Map(); m.set(w.company_id, (m.get(w.company_id) || 0) + 1); votes.set(r.legal, m); } }
+  const legalCo = l => { const m = votes.get(l); if (m) return coName.get([...m].sort((a, b) => b[1] - a[1])[0][0]);
+    const c = companies.find(c => key(c.legal_name) === key(l) || key(c.name) === key(l)); return c ? c.name : l || "ไม่ระบุบริษัท"; };
+  return rows.map(r => { const w = bySub.get(r.sub_no);
+    const title = w && w.title && (FITS[w.title] || []).includes(r.title_th) ? w.title : TH_TITLE[r.title_th] || r.title_th || null;
+    return { ...r, company: (w && coName.get(w.company_id)) || legalCo(r.legal), title, regLeft: !!(w && w.status !== "active" && r.status === "active") }; });
 }
