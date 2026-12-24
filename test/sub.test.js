@@ -72,6 +72,6 @@ const ex = [{ id: 1, company_id: 7, sub_no: "SUB0001", title: "Ms.", first_name:
 const rc = M.resolveCardRows(cr, ex, [{ id: 7, name: "Alpha" }, { id: 8, name: "Beta", legal_name: "บริษัท ใหม่ จำกัด" }]);
 eq(rc.map(r => [r.company, r.title]), [["Alpha", "Ms."], ["Alpha", "Mr."], ["Alpha", "Mr."], ["Beta", "Mrs."]], "บริษัทจากทะเบียน/คนในไฟล์ที่ชื่อบริษัทไทยเดียวกัน/legal_name · Ms.=นางสาวคงเดิม · Ms.≠นาย");
 const dd = M.diffImport(ex, rc, n => ({ Alpha: 7, Beta: 8 })[n]);
-eq([dd.add.map(r => r.sub_no), dd.update.map(u => Object.keys(u.changes).sort())], [["SUB0003", "SUB0004"], [["district", "position", "province", "start_date", "subdistrict", "village"], ["start_date", "title"]]], "เติมตำแหน่ง/วันเริ่ม/ที่อยู่ · คนออกแล้วไม่ถูกตั้งออกซ้ำ");
+eq([dd.add.map(r => r.sub_no), dd.update.map(u => Object.keys(u.changes).sort())], [["SUB0003", "SUB0004"], [["district", "first_name_th", "last_name_th", "position", "province", "start_date", "subdistrict", "title_th", "village"], ["first_name_th", "last_name_th", "start_date", "title", "title_th"]]], "เติมตำแหน่ง/วันเริ่ม/ที่อยู่ · คนออกแล้วไม่ถูกตั้งออกซ้ำ");
 
 console.log(F === 0 ? `ผ่านทั้งหมด ${P} เคส` : `ผ่าน ${P} · ตก ${F}`);

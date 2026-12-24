@@ -4494,6 +4494,21 @@
 "null": true
 },
 {
+"name": "title_th",
+"udt": "text",
+"null": true
+},
+{
+"name": "first_name_th",
+"udt": "text",
+"null": true
+},
+{
+"name": "last_name_th",
+"udt": "text",
+"null": true
+},
+{
 "name": "nationality",
 "udt": "text",
 "null": false

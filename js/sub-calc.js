@@ -63,7 +63,7 @@ export function pickLatest(files) {
 }
 
 // เทียบกับทะเบียน: จับคู่ด้วย SUB No. ก่อน ไม่มีค่อยใช้ ชื่อ+สกุล+บริษัท
-export const COMPARE = ["sub_no", "ac_no", "card_no", "title", "first_name", "last_name", "team", "area", "village", "subdistrict", "district", "province", "nationality", "position", "start_date"];
+export const COMPARE = ["sub_no", "ac_no", "card_no", "title", "first_name", "last_name", "team", "area", "village", "subdistrict", "district", "province", "nationality", "position", "start_date", "title_th", "first_name_th", "last_name_th"];
 export function diffImport(existing, incoming, companyIdOf) {
   const bySub = new Map(existing.filter(w => w.sub_no).map(w => [w.sub_no.toUpperCase(), w]));
   const byName = new Map(existing.map(w => [`${w.company_id}|${key(w.first_name)}|${key(w.last_name)}`, w]));
@@ -120,8 +120,8 @@ export function expiring(w, today, days = EXPIRY_DAYS) {
 // ---------------------------------------------------------------- ไฟล์รายงานบัตร (subcard-report-YYYYMMDD.xlsx, ผู้ใช้ 2026-12-24)
 // ระบบบัตรส่งออกมา ชีต "รายชื่อ": รหัสบัตร (= SUB No.) · คำนำหน้า (ไทย) · ชื่อ/นามสกุล (ไทย) · Name/Surname · บริษัท (ชื่อจดทะเบียนภาษาไทย)
 //   · ตำแหน่ง · วันที่เข้าทำงาน · สถานะบัตร (ใช้งาน / รอตัดระบบ / บัตรหาย) · วันพ้นสภาพ · หมู่ · ตำบล · อำเภอ · จังหวัด
-// ทะเบียนเก็บชื่ออังกฤษ → ใช้ Name/Surname · บริษัท = บริษัทเดิมของ SUB No. นั้น (คนใหม่: เทียบชื่อไทยกับคนที่รู้บริษัทแล้วในไฟล์เดียวกัน)
-const CR = { sub: /^รหัสบัตร$/, title: /^คำนำหน้า$/, first: /^name$/i, last: /^surname$/i, company: /^บริษัท$/, position: /^ตำแหน่ง$/, start: /^วันที่เข้าทำงาน/,
+// ชื่ออังกฤษ → first_name/last_name · ชื่อไทยเก็บแยก title_th/first_name_th/last_name_th (ผู้ใช้ 2026-12-24) · บริษัท = บริษัทเดิมของ SUB No. นั้น (คนใหม่: เทียบชื่อไทยกับคนที่รู้บริษัทแล้วในไฟล์เดียวกัน)
+const CR = { sub: /^รหัสบัตร$/, title: /^คำนำหน้า$/, th_first: /^ชื่อ$/, th_last: /^นามสกุล$/, first: /^name$/i, last: /^surname$/i, company: /^บริษัท$/, position: /^ตำแหน่ง$/, start: /^วันที่เข้าทำงาน/,
   card: /^สถานะบัตร/, left: /^วันพ้นสภาพ/, village: /^หมู่$/, subdistrict: /^ตำบล/, district: /^อำเภอ/, province: /^จังหวัด/ };
 const crHead = rows => rows.findIndex(r => (r || []).some(c => CR.sub.test(clean(c))) && (r || []).some(c => CR.company.test(clean(c))));
 export const isCardReport = rows => crHead(rows) >= 0;
@@ -144,8 +144,8 @@ export function parseCardReport(rows) {
   for (const r of rows.slice(hi + 1)) {
     if (!r || !g(r, "sub")) continue;
     const card = g(r, "card"), left = /ตัด|ยกเลิก|พ้น|ออก/.test(card);
-    out.push({ sub_no: g(r, "sub").toUpperCase(), legal: g(r, "company"), title_th: g(r, "title"), first_name: g(r, "first"), last_name: g(r, "last") || null,
-      position: g(r, "position") || null, start_date: crDate(raw(r, "start")), card_status: card, status: left ? "left" : "active", left_on: left ? crDate(raw(r, "left")) : null,
+    out.push({ sub_no: g(r, "sub").toUpperCase(), legal: g(r, "company"), title_th: g(r, "title"), first_name: g(r, "first") || g(r, "th_first"), last_name: g(r, "last") || (g(r, "first") ? null : g(r, "th_last") || null),
+      title_th: g(r, "title") || null, first_name_th: g(r, "th_first") || null, last_name_th: g(r, "th_last") || null, position: g(r, "position") || null, start_date: crDate(raw(r, "start")), card_status: card, status: left ? "left" : "active", left_on: left ? crDate(raw(r, "left")) : null,
       village: g(r, "village") || null, subdistrict: g(r, "subdistrict") || null, district: g(r, "district") || null, province: g(r, "province") || null });
   }
   return { rows: out };
