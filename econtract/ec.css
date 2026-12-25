@@ -130,3 +130,7 @@
 .ec-code { font-size: 54px; font-weight: 800; letter-spacing: 10px; color: var(--navy); font-variant-numeric: tabular-nums; margin: 6px 0 4px; }
 .ec-code span { display: inline-block; width: 14px; }
 .ec-cd { font-size: 12.5px !important; color: var(--ink-3) !important; }
+.ec-qrs { display: flex; align-items: center; gap: 10px; font-size: 12px; color: var(--ink-3); line-height: 1.5; }
+.ec-qr { width: 96px; height: 96px; flex: none; }
+.ec-qr svg { width: 100%; height: 100%; display: block; }
+.ec-qr.big { width: 220px; height: 220px; margin: 4px auto 0; }

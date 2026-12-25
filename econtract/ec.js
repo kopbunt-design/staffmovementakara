@@ -205,6 +205,10 @@ function employeePage() {
 
 // ---------------------------------------------------------------- ตั้งค่า: แท็บเล็ต (จับคู่เครื่อง ไม่ต้องเข้าบัญชี HR) + แบบอีเมล
 const KIOSK_URL = () => `${location.origin}/econtract/kiosk.html`;
+// QR (แท็บเล็ตไม่มีแชทให้ส่งลิงก์ — user 2026-12-25) · qrcode-generator เดียวกับหน้าแท็บเล็ต
+let qrLib = null;
+const loadQr = () => qrLib || (qrLib = new Promise((ok, no) => { const sc = document.createElement("script"); sc.src = "https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"; sc.onload = () => ok(window.qrcode); sc.onerror = () => { qrLib = null; no(new Error("โหลดตัวสร้าง QR ไม่ได้")); }; document.head.appendChild(sc); }));
+const qrInto = async (el, text) => { try { const q = (await loadQr())(0, "M"); q.addData(text); q.make(); if (el) el.innerHTML = q.createSvgTag({ cellSize: 5, margin: 2, scalable: true }); } catch (e) { if (el) el.textContent = e.message; } };
 function settings() {
   render(head("ตั้งค่า", "แบบอีเมลแจ้งลงนาม", `โหมดส่งอีเมล: <b>${S.mailCfg.mode === "auto" ? "ส่งอัตโนมัติจากอีเมลกลาง" : "ดาวน์โหลดไฟล์เมลเปิดใน Outlook"}</b> (ตั้งที่หน้าออกหนังสือ HR → ตั้งค่า) · ลิงก์ให้พนักงานเซ็นส่งทาง LINE / SMS ไม่ใช้อีเมล`) +
     `<div class="card card-b fx-legacy" id="ecTpl">${tplEditorHTML(S.mailTpl, S.tplKey, k => MAIL_TO[k] || "-")}</div>
@@ -232,11 +236,13 @@ async function tablets() {
   box.innerHTML = `<div style="display:flex;align-items:flex-start;gap:12px;flex-wrap:wrap"><div style="flex:1;min-width:240px"><b style="font-size:15.5px">📱 แท็บเล็ตให้พนักงานเซ็น</b>
       <div style="font-size:13px;color:var(--ink-2);margin-top:4px">ไม่ต้องเข้าบัญชี HR บนแท็บเล็ต — เปิด <a data-t="url" style="cursor:pointer;text-decoration:underline">${esc(KIOSK_URL())}</a> บนแท็บเล็ต แล้วใส่รหัสจับคู่ 6 หลักครั้งเดียว<br>
       แท็บเล็ตเห็นเฉพาะชื่อ / ตำแหน่ง / วันเริ่มงานของคนที่รอเซ็น (ไม่เห็นเงินเดือน · เลขบัตร) · พนักงานยังต้องใส่เลขบัตร 5 ตัวท้ายเอง · เครื่องหายกด “ยกเลิกเครื่อง” ได้ทันที</div></div>
+      <div class="ec-qrs"><div class="ec-qr" id="ecQrUrl"></div><span>สแกนด้วยกล้องแท็บเล็ต<br>เพื่อเปิดโหมดแท็บเล็ต</span></div>
       <button class="btn btn-g" data-t="pair">＋ จับคู่แท็บเล็ต</button></div>
     ${live.length ? `<div class="ec-devs">${live.map(d => `<div class="ec-dev ${d.code ? "wait" : ""}"><span class="ic">${svg(I.tab)}</span><span class="t"><b>${esc(d.name)}</b>
       <span>${d.code ? `รอจับคู่ · รหัส <b style="letter-spacing:2px">${esc(d.code)}</b>` : `${esc(ago(d.last_seen))} · จับคู่ ${esc(thDT(d.paired_at))}`}</span></span>
       <button class="btn btn-sm" data-rv="${d.id}" data-n="${esc(d.name)}">${d.code ? "ยกเลิกรหัส" : "ยกเลิกเครื่อง"}</button></div>`).join("")}</div>`
       : `<div class="empty" style="padding:18px 0 4px">ยังไม่มีแท็บเล็ตที่จับคู่ — กด “จับคู่แท็บเล็ต”</div>`}`;
+  qrInto($("#ecQrUrl"), KIOSK_URL());
   box.querySelector('[data-t="url"]').onclick = () => copy(KIOSK_URL(), "คัดลอกลิงก์โหมดแท็บเล็ตแล้ว");
   box.querySelector('[data-t="pair"]').onclick = () => pairDialog(live);
   box.querySelectorAll("[data-rv]").forEach(b => b.onclick = async () => {
@@ -268,7 +274,9 @@ function pairDialog(live) {
   const step2 = d => {
     const end = Date.parse(d.exp);
     ov.innerHTML = `<div class="ec-ovc" style="text-align:center"><h3>${esc(d.name)}</h3>
-      <p>บนแท็บเล็ต เปิด <b>${esc(KIOSK_URL())}</b><br>แล้วใส่รหัสนี้</p>
+      <p><b>สแกน QR นี้ด้วยกล้องแท็บเล็ต</b> — เปิดโหมดแท็บเล็ตและจับคู่ให้เลย</p>
+      <div class="ec-qr big" id="ecQrPair"></div>
+      <p style="margin-top:12px">หรือเปิดหน้าโหมดแท็บเล็ตแล้วกดรหัส</p>
       <div class="ec-code">${esc(d.code.slice(0, 3))}<span></span>${esc(d.code.slice(3))}</div>
       <p class="ec-cd" id="ecCd"></p>
       <div class="ec-ovb" style="justify-content:center"><button class="btn" data-u>📋 คัดลอกลิงก์แท็บเล็ต</button><button class="btn" data-x>ปิด</button></div></div>`;
@@ -277,6 +285,7 @@ function pairDialog(live) {
     const tick = () => { const s = Math.max(0, Math.round((end - Date.now()) / 1000)); const x = $("#ecCd");
       if (x) x.textContent = s ? `รหัสหมดอายุใน ${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")} นาที · ใช้ได้ครั้งเดียว` : "รหัสหมดอายุแล้ว — สร้างใหม่ได้"; };
     tick(); iv = setInterval(tick, 1000);
+    qrInto($("#ecQrPair"), `${KIOSK_URL()}#pair=${d.code}`);
     poll = setInterval(async () => {
       const { data } = await supabase.rpc("ec_kiosk_devices");
       const me = (data || []).find(x => x.id === d.id);

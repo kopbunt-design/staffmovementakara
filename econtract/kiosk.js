@@ -155,7 +155,7 @@ function askCode(title, ok) {
 // ---------------------------------------------------------------- จับคู่เครื่อง (ครั้งแรก): รหัส 6 หลักจาก HR → ตั้งรหัสออก 4 หลัก
 const keys = (n, v) => `<div class="kx-dots">${Array.from({ length: n }, (_, i) => `<i class="${i < v.length ? "on" : ""}"></i>`).join("")}</div>
   <div class="kx-keys">${[1, 2, 3, 4, 5, 6, 7, 8, 9, "", 0, "⌫"].map(k => k === "" ? "<span></span>" : `<button data-k="${k}">${k}</button>`).join("")}</div>`;
-function pairScreen(after, why = "") {
+function pairScreen(after, why = "", code = "") {
   stopTimers(); S.cur = null; lockOff();
   let v = "", busy = false;
   const draw = (msg = why, bad = false) => {
@@ -175,7 +175,7 @@ function pairScreen(after, why = "") {
       setCode(d.name, c => { localStorage.setItem(DEV_KEY, JSON.stringify({ name: d.name, token: d.token, code: c })); toast(`จับคู่แล้ว · ${d.name}`); after?.(); });
     } catch (e) { busy = false; v = ""; draw(/ไม่ถูกต้อง|หมดอายุ/.test(e.message) ? e.message : `จับคู่ไม่สำเร็จ: ${e.message}`, true); }
   };
-  draw();
+  if (/^\d{6}$/.test(code)) { v = code; go(); } else draw();
 }
 // รหัสออก 4 หลักของ HR (ใช้ออกกลางคัน / เปิดตั้งค่าเครื่อง) — เก็บในเครื่องนี้เท่านั้น
 function setCode(name, ok) {
@@ -269,7 +269,10 @@ const showErr = m => { if (!document.querySelector(".kx-sheet") && !kx.querySele
 window.addEventListener("error", e => showErr(e.message || "ข้อผิดพลาดไม่ทราบสาเหตุ"));
 window.addEventListener("unhandledrejection", e => showErr(e.reason?.message || String(e.reason || "")));
 (async function boot() {
-  if (!dev()?.token) { await new Promise(res => pairScreen(res)); }
+  // QR จากหน้า "แท็บเล็ต" ของ HR: kiosk.html#pair=123456 → จับคู่ทันที (สแกนแล้วไม่ต้องกดรหัส)
+  const qp = (location.hash.match(/pair=(\d{6})/) || [])[1] || "";
+  if (qp) history.replaceState(null, "", location.pathname + location.search);
+  if (!dev()?.token || qp) { await new Promise(res => pairScreen(res, "", qp)); }
   try { await load(); } catch (e) { if (e instanceof Revoked) return; kx.innerHTML = `<div class="ee-main"><section class="ee-card ee-center"><h2>โหลดไม่สำเร็จ</h2><p class="ee-sub">${esc(e.message)}</p><button class="pc-btn" onclick="location.reload()">ลองใหม่</button></section></div>`; return; }
   const id = +new URLSearchParams(location.search).get("id");
   if (id) { history.replaceState(null, "", location.pathname); const c = S.list.find(x => x.id === id); if (c) c.stage === "signed" ? done(c, true) : sheet(c); }
