@@ -105,6 +105,8 @@ export function resolveCode(input, ix) {
     if (want && p.kind !== want) continue;
     if (p.kind === "akr" && digits.length <= 5 && c.endsWith(n4) && c.length >= 7) out.add(p);
     if (p.kind === "sub" && c === "SUB" + String(+digits)) out.add(p);
+    // ใบลงชื่อเขียนรหัสพนักงานบริษัทแค่ 4 ตัวท้ายก็มี (6197 → 2606197, user 2026-12-25)
+    if (p.emp && want !== "akr" && digits.length >= 4 && String(p.emp).endsWith(digits)) out.add(p);
   }
   if (!want || want === "sub") for (const p of ix.byAc.get(String(+digits)) || []) out.add(p);
   if (!want || want === "sub") for (const p of [...(ix.byEmp?.get(digits) || []), ...(ix.byEmp?.get(digits.replace(/^0+(?=\d)/, "")) || [])]) out.add(p);

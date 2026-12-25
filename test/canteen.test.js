@@ -45,6 +45,7 @@ eq(M.resolveCode("9445", ix).map(p => p.code), ["SUB1949"], "เลข AC ขอ
 eq(M.resolveCode("abc", ix), [], "อ่านไม่ออก");
 { const ix2 = M.indexPeople([{ code: "SUB127", name: "อุดม รุ่งโรจน์", name_en: "Udom Rungrod", kind: "sub", emp: "0311079" }, { code: "SUB125", name: "สังวาลย์ วงค์ก๋องแก้ว", name_en: "Sangwan Wongkongkaew", kind: "sub", emp: "12003" }]);
   eq([M.resolveCode("0311079", ix2), M.resolveCode("311079", ix2), M.resolveCode("12003", ix2)].map(l => l.map(p => p.code)), [["SUB127"], ["SUB127"], ["SUB125"]], "รหัสพนักงานของบริษัทผู้รับเหมา (มี/ไม่มี 0 นำหน้า)");
+  eq(M.resolveCode("1079", ix2).map(p => p.code), ["SUB127"], "รหัสบริษัท 4 ตัวท้าย");
   eq(M.byNameSearch("อุดม", ix2).map(p => p.code), ["SUB127"], "SUB ค้นด้วยชื่อไทยได้"); }
 eq(M.resolveCode("ใกล้รุ่ง", ix).map(p => p.code), ["AKR24051167"], "พิมพ์ชื่อไทย");
 eq(M.resolveCode("klai", ix).map(p => p.code), ["AKR24051167"], "พิมพ์ชื่ออังกฤษบางส่วน");
