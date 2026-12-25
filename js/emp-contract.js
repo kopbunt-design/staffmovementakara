@@ -188,6 +188,7 @@ function openContract(r) {
   const form = () => {
     const idOk = idFull && idValid(idFull), match = !editable && idFull && d.id_last5 && idFull.replace(/\D/g, "").slice(-5) !== d.id_last5;
     $("#ecForm").innerHTML = `
+      ${r?.status === "signed" ? `<div class="lt-sub" style="margin-top:0;">✍️ ให้พนักงานลงนามออนไลน์</div><div id="ecEmpBox" class="ece"><div class="text-muted" style="font-size:12px;">กำลังโหลด…</div></div>` : ""}
       ${editable ? `<div class="lt-hint" style="margin-top:0;"><b>อ่านจากบัตรประชาชน</b> (รูปถ่าย หรือ PDF สำเนาบัตร) — อ่านในเครื่องนี้ ไฟล์ไม่ถูกส่งขึ้นที่ไหน · อ่านแล้วตรวจช่องสีเหลืองทุกช่อง
         <div style="margin-top:6px;display:flex;gap:6px;align-items:center;flex-wrap:wrap;"><label class="btn btn-sm btn-secondary" style="cursor:pointer;">📷 เลือกรูป / PDF บัตร<input type="file" id="ecImg" accept="image/*,application/pdf,.pdf" hidden></label><span id="ecOcr" class="text-muted"></span></div></div>` : ""}
       <label class="lt-f"><span>สถานที่ทำงาน</span><select class="form-control" data-k="location" ${editable ? "" : "disabled"}>${Object.entries(LOC).map(([k, v]) => `<option value="${k}" ${d.location === k ? "selected" : ""}>${v.label}</option>`).join("")}</select></label>
@@ -212,7 +213,6 @@ function openContract(r) {
       <div class="lt-hint">ทดลองงาน 119 วัน: ว่าง = ${d.start_date ? thLong(probationEnd(d.start_date)) : "คำนวณจากวันเริ่มงาน"} (วันที่ 119 นับวันเริ่มงานเป็นวันที่ 1)</div>`}
       ${r?.status === "signed" || r?.status === "pending" ? `<div class="lt-sub">การลงนาม</div><div style="font-size:13px;margin-top:6px;">${r.signed_at ? "✓" : "○"} ผู้แทนบริษัท: ${esc(nameOf(r.signer_id))}${r.signed_at ? ` · ${new Date(r.signed_at).toLocaleString("th-TH", { dateStyle: "medium", timeStyle: "short" })}` : ""}<br>
         ${r.witnessed_at ? "✓" : "○"} พยาน: ${esc(nameOf(r.witness_id))}${r.witnessed_at ? ` · ${new Date(r.witnessed_at).toLocaleString("th-TH", { dateStyle: "medium", timeStyle: "short" })}` : ""}</div>` : ""}
-      ${r?.status === "signed" ? `<div class="lt-sub">พนักงานลงนามออนไลน์</div><div id="ecEmpBox" class="ece"><div class="text-muted" style="font-size:12px;">กำลังโหลด…</div></div>` : ""}
       ${r ? `<label class="lt-f"><span>รหัสพนักงาน (ใส่เมื่อมีรหัสแล้ว${r.status === "signed" ? " — สัญญาที่พนักงานเซ็นแล้วจะเข้าแฟ้มพนักงานเอง" : ""})</span><input class="form-control" id="ecEmp" value="${esc(r.emp_code || "")}" ${canWrite() ? "" : "disabled"}></label>` : ""}`;
     el.querySelectorAll("[data-k]").forEach(i => i.oninput = i.onchange = () => { d[i.dataset.k] = i.value; if (["location", "start_date"].includes(i.dataset.k)) { form(); } preview(); });
     $("#ecNoProb")?.addEventListener("change", e => { d.no_probation = e.target.checked; form(); preview(); });
@@ -294,11 +294,12 @@ function openContract(r) {
       ${canPair ? "" : `<span style="font-size:12px;color:var(--red);max-width:260px;line-height:1.35;">${esc(noPair)}</span>`}
       <button class="btn btn-primary" data-submit ${canPair ? "" : "disabled"}>ส่งลงนาม</button>`
     : myTurn ? `<button class="btn btn-danger" data-reject style="margin-right:auto;">ส่งกลับแก้ไข</button><button class="btn btn-primary" data-sign>✓ ลงนาม${r.signer_id === me && !r.signed_at ? "ในนามบริษัท" : "เป็นพยาน"}</button>`
-    : st === "signed" && canWrite() ? `<button class="btn btn-danger" data-cancel style="margin-right:auto;">ยกเลิกสัญญา</button><span class="text-muted" style="font-size:12.5px;">ใส่เลขบัตรเต็มด้านซ้ายก่อนพิมพ์ · ลิงก์ให้พนักงานเซ็นอยู่ด้านซ้าย</span><button class="btn btn-primary" data-print>พิมพ์ฉบับลงนาม / PDF</button>`
+    : st === "signed" && canWrite() ? `<button class="btn btn-danger" data-cancel style="margin-right:auto;">ยกเลิกสัญญา</button><button class="btn btn-secondary" data-empgo>✍️ ลิงก์ให้พนักงานเซ็น / ดาวน์โหลด</button><button class="btn btn-primary" data-print>พิมพ์ฉบับลงนาม / PDF</button>`
     : st === "pending" && canWrite() ? `<span class="text-muted" style="margin-right:auto;">รอ ${[!r.signed_at && nameOf(r.signer_id), !r.witnessed_at && "พยาน " + nameOf(r.witness_id)].filter(Boolean).join(" และ ")} ลงนาม</span>
       <button class="btn btn-secondary" data-resend>ส่งอีเมลเตือน</button><button class="btn btn-danger" data-cancel>ยกเลิกสัญญา</button>`
     : `<button class="btn btn-secondary" data-x2>ปิด</button>`;
     el.querySelector("[data-x2]")?.addEventListener("click", close);
+    el.querySelector("[data-empgo]")?.addEventListener("click", () => { const b = $("#ecEmpBox"); if (!b) return; b.scrollIntoView({ behavior: "smooth", block: "start" }); b.classList.remove("ece-hi"); void b.offsetWidth; b.classList.add("ece-hi"); });
     el.querySelector("[data-save]")?.addEventListener("click", async () => { if (await save()) done("บันทึกร่างแล้ว"); });
     el.querySelector("[data-print]")?.addEventListener("click", async () => {
       if (r?.status === "signed") { if (!idFull || !idValid(idFull)) { toast("ใส่เลขบัตรประชาชนเต็ม 13 หลักก่อนพิมพ์ฉบับจริง", "error"); $("#ecId")?.focus(); return; }
