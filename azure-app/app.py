@@ -90,10 +90,10 @@ def dms_tables():
             cn.commit()
     except Exception:
         pass
-    try:                                              # ทะเบียน SUB: ชื่อไทยจากไฟล์รายงานบัตร (ผู้ใช้ 2026-12-24)
+    try:                                              # ทะเบียน SUB: ชื่อไทยจากไฟล์รายงานบัตร (ผู้ใช้ 2026-12-24) · รหัสพนักงานของบริษัทผู้รับเหมา (2026-12-25)
         with closing(db.connect(None, bypass=True)) as cn:
             cur = cn.cursor()
-            for c, n in (("title_th", 200), ("first_name_th", 400), ("last_name_th", 400)):
+            for c, n in (("title_th", 200), ("first_name_th", 400), ("last_name_th", 400), ("co_emp_id", 60)):
                 cur.execute(f"IF COL_LENGTH('dbo.sub_workers', '{c}') IS NULL ALTER TABLE dbo.sub_workers ADD {c} NVARCHAR({n}) NULL")
             cn.commit()
     except Exception:

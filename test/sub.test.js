@@ -3,7 +3,7 @@
 ObjC.import('Foundation');
 const read = p => $.NSString.stringWithContentsOfFileEncodingError(p, $.NSUTF8StringEncoding, null).js;
 const ROOT = $.NSFileManager.defaultManager.currentDirectoryPath.js;
-const M = new Function(read(`${ROOT}/js/sub-calc.js`).replace(/^export /gm, "") + "; return { normTitle, noteFlags, parseSheet, pickLatest, diffImport, monthly, expiring, activeAt, isCardReport, parseCardReport, resolveCardRows, crDate };")();
+const M = new Function(read(`${ROOT}/js/sub-calc.js`).replace(/^export /gm, "") + "; return { normTitle, noteFlags, parseSheet, pickLatest, diffImport, monthly, expiring, activeAt, isCardReport, parseCardReport, resolveCardRows, crDate, isStaffList, parseStaffList, splitEng, splitTh, fileDate };")();
 let P = 0, F = 0;
 const eq = (a, b, m) => { if (JSON.stringify(a) === JSON.stringify(b)) P++; else { F++; console.log("FAIL " + m + "\n  got =" + JSON.stringify(a) + "\n  want=" + JSON.stringify(b)); } };
 
@@ -73,5 +73,23 @@ const rc = M.resolveCardRows(cr, ex, [{ id: 7, name: "Alpha" }, { id: 8, name: "
 eq(rc.map(r => [r.company, r.title]), [["Alpha", "Ms."], ["Alpha", "Mr."], ["Alpha", "Mr."], ["Beta", "Mrs."]], "บริษัทจากทะเบียน/คนในไฟล์ที่ชื่อบริษัทไทยเดียวกัน/legal_name · Ms.=นางสาวคงเดิม · Ms.≠นาย");
 const dd = M.diffImport(ex, rc, n => ({ Alpha: 7, Beta: 8 })[n]);
 eq([dd.add.map(r => r.sub_no), dd.update.map(u => Object.keys(u.changes).sort())], [["SUB0003", "SUB0004"], [["district", "first_name_th", "last_name_th", "position", "province", "start_date", "subdistrict", "title_th", "village"], ["first_name_th", "last_name_th", "start_date", "title", "title_th"]]], "เติมตำแหน่ง/วันเริ่ม/ที่อยู่ · คนออกแล้วไม่ถูกตั้งออกซ้ำ");
+
+// รายชื่อพนักงานจากบริษัท (Lotushall 2026-12-25)
+eq([M.splitEng("MissSangwan  Wongkongkaew"), M.splitEng("Mr.Udom  Rungrod"), M.splitEng("Miss.Samphakon Thongkham"), M.splitEng("Mrs Malee Test Two"), M.splitEng("Mr.Adam Andrew  Smith")].map(x => [x.title, x.first, x.last]),
+  [["Miss", "Sangwan", "Wongkongkaew"], ["Mr.", "Udom", "Rungrod"], ["Miss", "Samphakon", "Thongkham"], ["Mrs.", "Malee", "Test Two"], ["Mr.", "Adam Andrew", "Smith"]], "แยกคำนำหน้าอังกฤษที่ติดกับชื่อ");
+eq([M.splitTh("น.ส.สังวาลย์  วงค์ก๋องแก้ว"), M.splitTh("นายอุดม  รุ่งโรจน์"), M.splitTh("นางมาลี ทดสอบ")].map(x => [x.title, x.first, x.last]),
+  [["นางสาว", "สังวาลย์", "วงค์ก๋องแก้ว"], ["นาย", "อุดม", "รุ่งโรจน์"], ["นาง", "มาลี", "ทดสอบ"]], "แยกคำนำหน้าไทย · น.ส. = นางสาว");
+eq([M.fileDate("Lotushall รายชื่อพนักงาน 18-12-2569 2 (2).xlsx"), M.fileDate("x 5.1.27.xlsx"), M.fileDate("a_20261201.xlsx")], ["2026-12-18", "2027-01-05", "2026-12-01"], "วันที่จากชื่อไฟล์ (พ.ศ./ค.ศ. 2 หลัก)");
+const SLR = [["Lotushall Co.,Ltd", "", "", "", "", "", ""], ["Staff Details"], ["NO.", "I.D", "", "Name (Eng)", "Name (Thai)", "Position", "Department"], ["", "", "", "", "", "", ""],
+  [1, 12003, "SUB0001", "Mr.Somchai  Test", "นายสมชาย  ทดสอบ", "Driver", "Mining"], [2, "0311079", "SUB0009", "MissSuda Test", "น.ส.สุดา ทดสอบ", "HR Assistant", "HR"],
+  [3, 2611263, "SUB", "Mr.New Person", "นายใหม่ คนใหม่", "Dump Truck Operator", "Mining"]];
+eq(M.isStaffList(SLR), true, "รู้ว่าเป็นรายชื่อพนักงานจากบริษัท");
+const sl = M.parseStaffList(SLR).rows;
+eq(sl.map(r => [r.sub_no, r.co_emp_id, r.eng_title, r.first_name, r.last_name, r.title_th, r.first_name_th, r.last_name_th, r.position, r.team]), [
+  ["SUB0001", "12003", "Mr.", "Somchai", "Test", "นาย", "สมชาย", "ทดสอบ", "Driver", "Mining"],
+  ["SUB0009", "0311079", "Miss", "Suda", "Test", "นางสาว", "สุดา", "ทดสอบ", "HR Assistant", "HR"],
+  [null, "2611263", "Mr.", "New", "Person", "นาย", "ใหม่", "คนใหม่", "Dump Truck Operator", "Mining"]], "อ่านรายชื่อ: I.D คงเลข 0 หน้า · SUB ไม่มีเลข = ว่าง");
+const slr = M.resolveCardRows(sl, ex, [{ id: 7, name: "Alpha" }, { id: 8, name: "Beta" }]).map(r => ({ ...r, title: r.title || r.eng_title }));
+eq(slr.map(r => r.company), ["Alpha", "Alpha", "Alpha"], "บริษัทตามทะเบียน · คนใหม่ = บริษัทส่วนใหญ่ในไฟล์");
 
 console.log(F === 0 ? `ผ่านทั้งหมด ${P} เคส` : `ผ่าน ${P} · ตก ${F}`);

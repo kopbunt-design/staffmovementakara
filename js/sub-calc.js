@@ -63,7 +63,7 @@ export function pickLatest(files) {
 }
 
 // เทียบกับทะเบียน: จับคู่ด้วย SUB No. ก่อน ไม่มีค่อยใช้ ชื่อ+สกุล+บริษัท
-export const COMPARE = ["sub_no", "ac_no", "card_no", "title", "first_name", "last_name", "team", "area", "village", "subdistrict", "district", "province", "nationality", "position", "start_date", "title_th", "first_name_th", "last_name_th"];
+export const COMPARE = ["sub_no", "ac_no", "card_no", "title", "first_name", "last_name", "team", "area", "village", "subdistrict", "district", "province", "nationality", "position", "start_date", "title_th", "first_name_th", "last_name_th", "co_emp_id"];
 export function diffImport(existing, incoming, companyIdOf) {
   const bySub = new Map(existing.filter(w => w.sub_no).map(w => [w.sub_no.toUpperCase(), w]));
   const byName = new Map(existing.map(w => [`${w.company_id}|${key(w.first_name)}|${key(w.last_name)}`, w]));
@@ -71,6 +71,7 @@ export function diffImport(existing, incoming, companyIdOf) {
   const subsInFile = new Map();
   for (const r of incoming) {
     if (r.sub_no) { if (subsInFile.has(r.sub_no)) { dupInFile.push(r); continue; } subsInFile.set(r.sub_no, r); }
+    if (!r.first_name && !r.sub_no) continue;
     const cid = companyIdOf(r.company);
     const m = (r.sub_no && bySub.get(r.sub_no)) || byName.get(`${cid}|${key(r.first_name)}|${key(r.last_name)}`);
     if (!m) { add.push({ ...r, company_id: cid }); continue; }
@@ -149,6 +150,49 @@ export function parseCardReport(rows) {
       village: g(r, "village") || null, subdistrict: g(r, "subdistrict") || null, district: g(r, "district") || null, province: g(r, "province") || null });
   }
   return { rows: out };
+}
+// ---------------------------------------------------------------- รายชื่อพนักงานจากบริษัทผู้รับเหมา (ผู้ใช้ 2026-12-25: "Lotushall รายชื่อพนักงาน 18-12-2569.xlsx")
+// หัวตาราง: NO. | I.D (รหัสพนักงานของบริษัทนั้น) | (คอลัมน์ไม่มีหัว = SUB No.) | Name (Eng) "Mr.Udom  Rungrod" | Name (Thai) "นายอุดม  รุ่งโรจน์" | Position | Department
+// SUB ที่ยังไม่ออกเลขเขียนแค่ "SUB" → คนใหม่ ไม่มีเลข (จับคู่ด้วยชื่อ) · บริษัท = บริษัทเดิมของ SUB No. (คนใหม่ = บริษัทส่วนใหญ่ในไฟล์)
+const SL = { id: /^(i\.?\s*d\.?|emp\.?\s*(no|id|code)\.?|employee\s*(no|id|code)\.?|รหัสพนักงาน)$/i, eng: /^name\s*\(?\s*eng/i, th: /^name\s*\(?\s*thai|^ชื่อ.*ไทย/i, position: /^position|^ตำแหน่ง/i, dept: /^department|^dept\.?$|^แผนก|^ฝ่าย/i };
+const slHead = rows => rows.findIndex(r => (r || []).some(c => SL.eng.test(clean(c))) && (r || []).some(c => SL.th.test(clean(c))));
+export const isStaffList = rows => slHead(rows) >= 0;
+// ชื่อ–สกุลในไฟล์บริษัทคั่นด้วยเว้นวรรค 2 ช่อง ("Mr.Adam Andrew  Smith") → ใช้ตรงนั้นก่อน · ไม่มีก็คำแรก = ชื่อ
+const nameSplit = rest => { const t = String(rest).trim(), d = t.split(/\s{2,}/);
+  if (d.length > 1) return { first: clean(d[0]), last: clean(d.slice(1).join(" ")) || null };
+  const w = clean(t).split(" "); return { first: w[0] || "", last: w.slice(1).join(" ") || null }; };
+export function splitEng(s) {
+  const t = String(s ?? "").trim(), m = t.match(/^(Miss|Mrs|Ms|Mr)(?:\.|\s|(?=[A-Z]))\s*([\s\S]*)$/);
+  return { title: m ? normTitle(m[1]) : null, ...nameSplit(m ? m[2] : t) };
+}
+export function splitTh(s) {
+  const t = String(s ?? "").trim(), m = t.match(/^(นางสาว|น\.\s*ส\.|นาง|นาย)\s*([\s\S]*)$/);
+  return { title: m ? (/^น\./.test(m[1]) ? "นางสาว" : m[1]) : null, ...nameSplit(m ? m[2] : t) };
+}
+export function parseStaffList(rows) {
+  const hi = slHead(rows); if (hi < 0) return { rows: [], error: "ไม่พบหัวตาราง (Name (Eng) / Name (Thai))" };
+  const col = {}; rows[hi].forEach((c, i) => { for (const [k, re] of Object.entries(SL)) if (col[k] == null && re.test(clean(c))) col[k] = i; });
+  const data = rows.slice(hi + 1).filter(r => r && clean(r[col.eng]) || r && clean(r[col.th]));
+  // คอลัมน์ SUB No. ไม่มีหัว → คอลัมน์ที่ค่าขึ้นต้น SUB มากที่สุด
+  const hits = {}; for (const r of data) r.forEach((c, i) => { if (/^SUB/i.test(clean(c))) hits[i] = (hits[i] || 0) + 1; });
+  const subCol = Object.entries(hits).sort((a, b) => b[1] - a[1])[0]?.[0];
+  const out = [];
+  for (const r of data) {
+    const e = splitEng(r[col.eng]), t = splitTh(r[col.th]);
+    const sub = subCol == null ? "" : clean(r[subCol]).toUpperCase().replace(/\s+/g, "");
+    const id = col.id == null ? "" : clean(typeof r[col.id] === "number" ? String(Math.round(r[col.id])) : r[col.id]);
+    out.push({ sub_no: /^SUB\d+$/.test(sub) ? sub : null, co_emp_id: id || null, eng_title: e.title, first_name: e.first || t.first, last_name: e.first ? e.last : t.last,
+      title_th: t.title, first_name_th: t.first || null, last_name_th: t.last, position: col.position == null ? null : clean(r[col.position]) || null,
+      team: col.dept == null ? null : clean(r[col.dept]) || null, legal: "", status: "active" });
+  }
+  return { rows: out };
+}
+// วันที่จากชื่อไฟล์ "… 18-12-2569" / "18.12.26" / "20261218"
+export function fileDate(name) {
+  let m = String(name).match(/(20\d{2})(\d{2})(\d{2})/); if (m) return `${m[1]}-${m[2]}-${m[3]}`;
+  m = String(name).match(/(\d{1,2})[-.](\d{1,2})[-.](\d{2,4})/); if (!m) return null;
+  let y = +m[3]; if (y < 100) y += y > 50 ? 2500 : 2000; if (y > 2400) y -= 543;
+  return `${y}-${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")}`;
 }
 const TH_TITLE = { "นาย": "Mr.", "นาง": "Mrs.", "นางสาว": "Miss", "น.ส.": "Miss" };
 const FITS = { "Mr.": ["นาย"], "Mrs.": ["นาง"], "Miss": ["นางสาว", "น.ส."], "Ms.": ["นางสาว", "น.ส.", "นาง"] };

@@ -7,7 +7,7 @@
 //   ห้าม import js/app.js
 // ============================================================================
 import { supabase } from "../js/supabase-config.js";
-import { parseSheet, pickLatest, diffImport, isCardReport, parseCardReport, resolveCardRows, monthly, expiring, activeAt, lastDay, EXPIRY_DAYS } from "../js/sub-calc.js";
+import { parseSheet, pickLatest, diffImport, isCardReport, parseCardReport, resolveCardRows, isStaffList, parseStaffList, fileDate, monthly, expiring, activeAt, lastDay, EXPIRY_DAYS } from "../js/sub-calc.js";
 
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const n0 = v => Number(v || 0).toLocaleString("en-US");
@@ -98,7 +98,7 @@ function renderPeople(coArg) {
   const qq = f.q.toLowerCase(), today = todayISO();
   const list = S.workers.filter(w => (!f.co || String(w.company_id) === String(f.co)) && (!f.st || w.status === f.st) && (!f.nat || (f.nat === "Thai" ? w.nationality === "Thai" : w.nationality !== "Thai"))
     && (!f.area || w.area === f.area) && (!f.exp || expiring(w, today).length)
-    && (!qq || `${w.sub_no || ""} ${w.ac_no || ""} ${w.card_no || ""} ${w.first_name} ${w.last_name || ""} ${w.first_name_th || ""} ${w.last_name_th || ""} ${w.team || ""}`.toLowerCase().includes(qq)))
+    && (!qq || `${w.sub_no || ""} ${w.ac_no || ""} ${w.card_no || ""} ${w.first_name} ${w.last_name || ""} ${w.first_name_th || ""} ${w.last_name_th || ""} ${w.co_emp_id || ""} ${w.team || ""}`.toLowerCase().includes(qq)))
     .sort((a, b) => (coOf(a.company_id)?.name || "").localeCompare(coOf(b.company_id)?.name || "") || String(a.sub_no || "").localeCompare(String(b.sub_no || ""), undefined, { numeric: true }));
   const shown = list.slice(0, S.filt.pn || 300), areas = [...new Set(S.workers.map(w => w.area).filter(Boolean))].sort();
   const sel = (id, opts, v, all) => `<select class="in" id="${id}"><option value="">${all}</option>${opts.map(([k, l]) => `<option value="${esc(k)}" ${String(k) === String(v) ? "selected" : ""}>${esc(l)}</option>`).join("")}</select>`;
@@ -110,7 +110,7 @@ function renderPeople(coArg) {
       <label class="fld"><span>พื้นที่</span>${sel("pa", areas.map(a => [a, a]), f.area, "ทุกพื้นที่")}</label>
       <label class="chk" style="align-self:flex-end;padding-bottom:8px"><input type="checkbox" id="pe" ${f.exp ? "checked" : ""}> เอกสารหมด/ใกล้หมด</label></div>
     <div class="card tbl-wrap"><table class="tbl"><thead><tr><th>SUB No.</th><th>ชื่อ-สกุล</th><th>บริษัท / ทีม</th><th>AC NO.</th><th>เลขหลังบัตร</th><th>พื้นที่</th><th>สถานะ</th><th>ต้องดู</th></tr></thead><tbody>
-    ${shown.map(w => { const e = expiring(w, today); return `<tr class="click" data-w="${w.id}"><td><b>${esc(w.sub_no || "—")}</b></td><td>${esc(fullName(w))}${w.nationality !== "Thai" ? ` <span class="bd b">${esc(w.nationality)}</span>` : ""}${thName(w) ? `<div class="sub">${esc(thName(w))}</div>` : ""}</td>
+    ${shown.map(w => { const e = expiring(w, today); return `<tr class="click" data-w="${w.id}"><td><b>${esc(w.sub_no || "—")}</b>${w.co_emp_id ? `<div class="sub">ID ${esc(w.co_emp_id)}</div>` : ""}</td><td>${esc(fullName(w))}${w.nationality !== "Thai" ? ` <span class="bd b">${esc(w.nationality)}</span>` : ""}${thName(w) ? `<div class="sub">${esc(thName(w))}</div>` : ""}</td>
       <td>${esc(coOf(w.company_id)?.name || "")}${w.team ? `<div class="sub">${esc(w.team)}</div>` : ""}</td><td>${esc(w.ac_no || "")}</td><td>${esc(w.card_no || "")}</td><td>${esc(w.area || "")}</td>
       <td>${badge(w.status)}${w.left_on ? `<div class="sub">${thDate(w.left_on)}</div>` : ""}</td>
       <td>${e.map(x => `<span class="dl up" style="${x.left < 0 ? "background:var(--red-50);color:var(--red)" : ""}">${esc(x.label)} ${x.left < 0 ? "หมด" : x.left + " วัน"}</span>`).join(" ")}</td></tr>`; }).join("")
@@ -125,7 +125,7 @@ function renderPeople(coArg) {
   m.querySelector("#addW")?.addEventListener("click", () => workerForm(null));
   m.querySelector("#xl").onclick = () => exportPeople(list);
 }
-const LABEL = { sub_no: "SUB No.", ac_no: "AC NO.", card_no: "เลขหลังบัตร", title: "คำนำหน้า", first_name: "ชื่อ", last_name: "สกุล", title_th: "คำนำหน้า (ไทย)", first_name_th: "ชื่อ (ไทย)", last_name_th: "สกุล (ไทย)", company_id: "บริษัท", team: "ทีม", area: "พื้นที่", position: "ตำแหน่ง",
+const LABEL = { sub_no: "SUB No.", ac_no: "AC NO.", card_no: "เลขหลังบัตร", title: "คำนำหน้า", first_name: "ชื่อ", last_name: "สกุล", title_th: "คำนำหน้า (ไทย)", first_name_th: "ชื่อ (ไทย)", last_name_th: "สกุล (ไทย)", co_emp_id: "รหัสพนักงาน (บริษัท)", company_id: "บริษัท", team: "ทีม", area: "พื้นที่", position: "ตำแหน่ง",
   nationality: "สัญชาติ", status: "สถานะ", left_on: "วันสุดท้าย", left_reason: "เหตุที่ออก", start_date: "วันเริ่ม", card_expiry: "บัตรหมดอายุ", induction_date: "อบรม Induction", induction_expiry: "Induction หมดอายุ",
   medical_expiry: "ใบแพทย์หมดอายุ", work_permit_expiry: "Work Permit หมดอายุ", phone: "เบอร์โทร", remark: "หมายเหตุ", licenses: "ใบอนุญาต" };
 async function drawer(id) {
@@ -136,7 +136,7 @@ async function drawer(id) {
   const kv = (l, v) => `<div><span>${l}</span><b>${v || "—"}</b></div>`, e = expiring(w, todayISO());
   const val = (f, v) => f === "company_id" ? coOf(v)?.name || v : f === "licenses" ? (v || []).map(x => x.name).join(", ") : v ?? "—";
   el.innerHTML = `<div class="dw-c" style="width:560px"><div class="dw-h"><div class="sp-av" style="width:44px;height:44px">${esc((w.first_name[0] || "") + (w.last_name?.[0] || ""))}</div>
-    <div class="t"><b>${esc(fullName(w))} ${badge(w.status)}</b><span>${esc([thName(w), w.sub_no, coOf(w.company_id)?.name, w.team, w.area].filter(Boolean).join(" · "))}</span></div><button class="btn btn-g btn-sm" data-x>✕</button></div>
+    <div class="t"><b>${esc(fullName(w))} ${badge(w.status)}</b><span>${esc([thName(w), w.sub_no, w.co_emp_id && `รหัสบริษัท ${w.co_emp_id}`, coOf(w.company_id)?.name, w.team, w.area].filter(Boolean).join(" · "))}</span></div><button class="btn btn-g btn-sm" data-x>✕</button></div>
     <div class="dw-b">
       ${e.length ? `<div class="ck ${e[0].left < 0 ? "block" : "warn"}"><div class="t"><b>เอกสารหมด / ใกล้หมด</b><span>${e.map(x => `${esc(x.label)} ${thDate(x.date)} (${x.left < 0 ? "หมดแล้ว" : `อีก ${x.left} วัน`})`).join(" · ")}</span></div></div>` : ""}
       <div><div class="h" style="margin-bottom:8px">บัตรเข้าพื้นที่</div><div class="kvg">${kv("AC NO.", esc(w.ac_no))}${kv("เลขหลังบัตร", esc(w.card_no))}${kv("ออกบัตร", w.card_issued && thDate(w.card_issued))}${kv("บัตรหมดอายุ", w.card_expiry && thDate(w.card_expiry))}${kv("คืนบัตร", w.card_returned && thDate(w.card_returned))}${kv("วันเริ่มเข้าพื้นที่", w.start_date && thDate(w.start_date))}</div></div>
@@ -160,7 +160,7 @@ function workerForm(w) {
   const el = modal(w ? `แก้ไข ${esc(fullName(w))}` : "เพิ่มคน", `<div class="grid2">
     <div class="sect">ตัวคน</div>
     <label class="fld"><span>บริษัท *</span><select class="in" data-k="company_id">${S.companies.map(c => `<option value="${c.id}" ${v.company_id === c.id ? "selected" : ""}>${esc(c.name)}</option>`).join("")}</select></label>${f("team", "ทีม")}
-    ${f("title", "คำนำหน้า")}${f("first_name", "ชื่อ (อังกฤษ) *")}${f("last_name", "สกุล (อังกฤษ)")}${f("title_th", "คำนำหน้า (ไทย)")}${f("first_name_th", "ชื่อ (ไทย)")}${f("last_name_th", "สกุล (ไทย)")}${f("position", "ตำแหน่ง")}
+    ${f("title", "คำนำหน้า")}${f("first_name", "ชื่อ (อังกฤษ) *")}${f("last_name", "สกุล (อังกฤษ)")}${f("title_th", "คำนำหน้า (ไทย)")}${f("first_name_th", "ชื่อ (ไทย)")}${f("last_name_th", "สกุล (ไทย)")}${f("co_emp_id", "รหัสพนักงาน (ของบริษัท)")}${f("position", "ตำแหน่ง")}
     <label class="fld"><span>สัญชาติ</span><input class="in" data-k="nationality" list="nats" value="${esc(v.nationality)}"><datalist id="nats"><option value="Thai"><option value="Myanmar"><option value="Lao"><option value="Cambodian"><option value="Foreign"></datalist></label>
     <label class="fld"><span>เลขบัตรประชาชน (เก็บแค่ 5 ตัวท้าย)</span><input class="in" id="idfull" inputmode="numeric" placeholder="${v.id_last5 ? "ตอนนี้: …" + esc(v.id_last5) : "พิมพ์เลขเต็มได้"}"></label>
     ${f("birth_date", "วันเกิด", "date")}${f("phone", "เบอร์โทร")}${f("emergency_name", "ผู้ติดต่อฉุกเฉิน")}${f("emergency_phone", "เบอร์ผู้ติดต่อฉุกเฉิน")}
@@ -198,7 +198,7 @@ function workerForm(w) {
 function exportPeople(list) {
   if (!window.XLSX) return toast("กรุณารอโหลด library", "err");
   const X = window.XLSX, wb = X.utils.book_new();
-  X.utils.book_append_sheet(wb, X.utils.json_to_sheet(list.map(w => ({ "บริษัท": coOf(w.company_id)?.name || "", "ทีม": w.team || "", "SUB No.": w.sub_no || "", "AC NO.": w.ac_no || "", "เลขหลังบัตร": w.card_no || "",
+  X.utils.book_append_sheet(wb, X.utils.json_to_sheet(list.map(w => ({ "บริษัท": coOf(w.company_id)?.name || "", "ทีม": w.team || "", "SUB No.": w.sub_no || "", "รหัสพนักงาน (บริษัท)": w.co_emp_id || "", "AC NO.": w.ac_no || "", "เลขหลังบัตร": w.card_no || "",
     "คำนำหน้า": w.title || "", "ชื่อ": w.first_name, "สกุล": w.last_name || "", "ชื่อ-สกุล (ไทย)": thName(w), "สัญชาติ": w.nationality, "พื้นที่": w.area || "", "ตำแหน่ง": w.position || "", "สถานะ": ST[w.status]?.[0] || w.status,
     "วันเริ่ม": w.start_date || "", "วันสุดท้าย": w.left_on || "", "บัตรหมดอายุ": w.card_expiry || "", "Induction หมดอายุ": w.induction_expiry || "", "ใบแพทย์หมดอายุ": w.medical_expiry || "",
     "Work Permit หมดอายุ": w.work_permit_expiry || "", "หมู่": w.village || "", "ตำบล": w.subdistrict || "", "อำเภอ": w.district || "", "จังหวัด": w.province || "", "หมายเหตุ": w.remark || "" }))), "รายชื่อ");
@@ -266,7 +266,7 @@ function renderImport() {
   $("#spMain").innerHTML = head("นำเข้าไฟล์ข้อมูลบัตรผู้รับเหมา", "เลือกโฟลเดอร์ SUB ทั้งโฟลเดอร์ — ระบบใช้ไฟล์ที่แก้ล่าสุดของแต่ละบริษัท แล้วให้ดูก่อนบันทึก") + `
     <div class="card card-b"><div class="docs"><label class="btn btn-p" style="cursor:pointer">${dl}เลือกโฟลเดอร์ SUB<input type="file" id="dir" webkitdirectory multiple hidden></label>
       <label class="btn btn-s" style="cursor:pointer">เลือกไฟล์ทีละบริษัท<input type="file" id="files" accept=".xlsx,.xls" multiple hidden></label>
-      <span class="hint">เลือกไฟล์ทีละบริษัท: ใช้ชื่อบริษัทจากชื่อไฟล์ ("ข้อมูลบัตรผู้รับเหมา - ชื่อบริษัท") · ไฟล์รายงานบัตร (subcard-report) เลือกได้ที่ปุ่มนี้ — ระบบรู้เอง</span></div></div><div id="prev"></div>`;
+      <span class="hint">เลือกไฟล์ทีละบริษัท: ใช้ชื่อบริษัทจากชื่อไฟล์ ("ข้อมูลบัตรผู้รับเหมา - ชื่อบริษัท") · ไฟล์รายงานบัตร (subcard-report) และรายชื่อพนักงานที่บริษัทส่งมา (I.D / Name (Eng) / Name (Thai)) เลือกได้ที่ปุ่มนี้ — ระบบรู้เอง</span></div></div><div id="prev"></div>`;
   const go = async (list, byDir) => {
     if (!window.XLSX) return toast("กรุณารอโหลด library", "err");
     const files = [...list].map(f => ({ f, path: f.webkitRelativePath || f.name, lastModified: f.lastModified }));
@@ -282,6 +282,17 @@ function renderImport() {
         const m = p.file.path.match(/(20\d{2})(\d{2})(\d{2})/), date = m ? `${m[1]}-${m[2]}-${m[3]}` : new Date(p.file.lastModified).toISOString().slice(0, 10);
         const rs = resolveCardRows(parseCardReport(crSheet).rows, S.workers, S.companies);
         for (const co of [...new Set(rs.map(r => r.company))]) parsed.push({ folder: co, file: p.file, rows: rs.filter(r => r.company === co), date, card: true });
+        continue;
+      }
+      // รายชื่อพนักงานที่บริษัทผู้รับเหมาส่งมา (I.D · SUB · Name (Eng) · Name (Thai) · Position · Department) — ผู้ใช้ 2026-12-25
+      const slSheet = wb.SheetNames.map(sh => window.XLSX.utils.sheet_to_json(wb.Sheets[sh], { header: 1, raw: true, defval: "" })).find(isStaffList);
+      if (slSheet) {
+        const date = fileDate(p.file.path.split("/").pop()) || new Date(p.file.lastModified).toISOString().slice(0, 10);
+        // ชื่ออังกฤษของคนที่มีในทะเบียนแล้วคงตามระบบบัตร (บริษัทสะกดต่างกันบ่อย) — เติมชื่อไทย / รหัสบริษัท / ตำแหน่ง / ทีม
+        const known = new Set(S.workers.filter(w => w.sub_no).map(w => w.sub_no.toUpperCase()));
+        const rs = resolveCardRows(parseStaffList(slSheet).rows, S.workers, S.companies)
+          .map(r => known.has(r.sub_no) ? { ...r, title: null, first_name: null, last_name: null } : { ...r, title: r.title || r.eng_title });
+        for (const co of [...new Set(rs.map(r => r.company))]) parsed.push({ folder: co, file: p.file, rows: rs.filter(r => r.company === co), date, staff: true });
         continue;
       }
       // ชีตแรกที่อ่านได้ (Winai มี "อัพเดท" กับ "เก่า" — ชีตอัพเดทอยู่ก่อน)
@@ -304,14 +315,15 @@ function preview(parsed) {
   const byCo = n => ({ add: d.add.filter(r => r.company === n).length, upd: d.update.filter(u => u.row.company === n).length, left: d.add.filter(r => r.company === n && r.status === "left").length + d.update.filter(u => u.row.company === n && u.changes.status === "left").length,
     miss: d.missing.filter(w => w.company_id === names.get(n.toLowerCase())?.id).length, same: d.same.filter(u => u.row.company === n).length });
   const cos = [...new Set(rows.map(r => r.company))].sort();
-  const moved = rows.filter(r => r.movedFrom), noSub = rows.filter(r => !r.sub_no), card = parsed.some(p => p.card);
+  const moved = rows.filter(r => r.movedFrom), noSub = rows.filter(r => !r.sub_no), card = parsed.some(p => p.card), staff = parsed.some(p => p.staff);
   const regLeft = rows.filter(r => r.regLeft), reStart = d.update.filter(u => u.changes.start_date && u.before.start_date);
   $("#prev").innerHTML = `<div class="card card-b" style="margin-top:16px"><div class="card-h"><div class="t"><b>ตรวจก่อนบันทึก</b><span>${parsed.length} ไฟล์ · ${n0(rows.length)} แถว</span></div></div>
     ${parsed.filter(p => p.error).map(p => `<div class="ck block"><div class="t"><b>${esc(p.folder)}</b><span>${esc(p.file.path)}: ${esc(p.error)}</span></div></div>`).join("")}
     <div>${parsed.filter(p => !p.error).map(p => { const s = byCo(p.folder); return `<div class="imp"><b>${esc(p.folder)}${newCos.includes(p.folder) ? ' <span class="bd b">บริษัทใหม่</span>' : ""}</b>
       <div class="n"><span class="tag">${esc(p.file.path.split("/").pop())}<em>${thDate(p.date)}</em></span>${s.add ? `<span class="dl new">เพิ่ม ${s.add}</span>` : ""}${s.upd ? `<span class="dl up">แก้ ${s.upd}</span>` : ""}${s.left ? `<span class="dl eq">ออก ${s.left}</span>` : ""}${s.miss ? `<span class="dl up" style="background:var(--red-50);color:var(--red)">ไม่อยู่ในไฟล์ ${s.miss}</span>` : ""}${s.same ? `<span class="dl eq">เหมือนเดิม ${s.same}</span>` : ""}</div></div>`; }).join("")}</div>
     ${d.dupInFile.length ? `<div class="ck warn" style="margin-top:12px"><div class="t"><b>SUB No. ซ้ำในไฟล์ ${d.dupInFile.length} แถว — ข้ามแถวหลัง</b><span>${d.dupInFile.map(r => `${esc(r.sub_no)} (${esc(r.company)})`).join(" · ")}</span></div></div>` : ""}
-    ${noSub.length ? `<div class="ck info" style="margin-top:12px"><div class="t"><b>ไม่มี SUB No. ${noSub.length} คน</b><span>นำเข้าได้ ใส่เลขทีหลังที่หน้ารายชื่อ</span></div></div>` : ""}
+    ${noSub.length ? `<div class="ck info" style="margin-top:12px"><div class="t"><b>ไม่มี SUB No. ${noSub.length} คน</b><span>นำเข้าได้ ใส่เลขทีหลังที่หน้ารายชื่อ${staff ? ` · ${noSub.slice(0, 40).map(r => esc(`${r.first_name} ${r.last_name || ""}`.trim())).join(" · ")}` : ""}</span></div></div>` : ""}
+    ${staff ? `<div class="hint" style="margin-top:12px">รายชื่อพนักงานจากบริษัท: เก็บ <b>รหัสพนักงานของบริษัท (I.D)</b> · ชื่อไทย · ชื่ออังกฤษเฉพาะคนใหม่ (คนเดิมคงตามระบบบัตร) · ตำแหน่ง · Department = ทีม · บริษัทคงตามทะเบียนของ SUB No. นั้น · คนที่มีแค่ “SUB” ไม่มีเลข = คนใหม่ (จับคู่ด้วยชื่อก่อน) · ช่องว่างในไฟล์ไม่ลบของเดิม</div>` : ""}
     ${moved.length ? `<div class="ck info" style="margin-top:12px"><div class="t"><b>ช่อง Company เป็นบริษัทอื่น ${moved.length} คน — ลงทะเบียนตามช่อง Company</b><span>${moved.map(r => `${esc(r.sub_no || r.first_name)}: อยู่ในโฟลเดอร์ ${esc(r.movedFrom)} → ${esc(r.company)}`).join(" · ")}</span></div></div>` : ""}
     ${d.missing.length ? `<label class="opt" style="margin-top:12px"><input type="checkbox" id="markLeft"><div><b>คนที่อยู่ในทะเบียนแต่ไม่อยู่ในไฟล์ล่าสุด ${d.missing.length} คน — ตั้งเป็น “ออกแล้ว”</b>
       <div class="hint">วันทำงานวันสุดท้าย <input type="date" id="leftDay" class="in" style="width:160px;display:inline-block" value="${todayISO()}"> · ไม่ติ๊ก = คงสถานะเดิม</div></div></label>` : ""}
@@ -328,7 +340,7 @@ function preview(parsed) {
       await loadAll(); const real = new Map(S.companies.map(c => [c.name.toLowerCase(), c.id]));
       const setStart = !!$("#setStart")?.checked, reStartOn = !card || !!$("#reStart")?.checked, why = r => r.card_status ? `สถานะบัตร: ${r.card_status}` : "จากหมายเหตุในไฟล์ (วันที่โดยประมาณ)";
       const pick = r => ({ company_id: real.get(r.company.toLowerCase()), sub_no: r.sub_no, ac_no: r.ac_no, card_no: r.card_no, title: r.title, first_name: r.first_name, last_name: r.last_name, team: r.team, area: r.area,
-        village: r.village, subdistrict: r.subdistrict, district: r.district, province: r.province, nationality: r.nationality || "Thai", position: r.position || null, title_th: r.title_th || null, first_name_th: r.first_name_th || null, last_name_th: r.last_name_th || null, remark: r.remark || null, source_file: r._file });
+        village: r.village, subdistrict: r.subdistrict, district: r.district, province: r.province, nationality: r.nationality || "Thai", position: r.position || null, title_th: r.title_th || null, first_name_th: r.first_name_th || null, last_name_th: r.last_name_th || null, co_emp_id: r.co_emp_id || null, remark: r.remark || null, source_file: r._file });
       const ins = d.add.map(r => ({ ...pick(r), status: r.status, left_on: r.status === "left" ? r.left_on || r._date : null, left_reason: r.status === "left" ? why(r) : null, start_date: r.start_date || (setStart && r.status === "active" ? r._date : null) }));
       for (let i = 0; i < ins.length; i += 500) await q(supabase.from("sub_workers").insert(ins.slice(i, i + 500)));
       for (const u of d.update) {

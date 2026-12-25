@@ -1172,6 +1172,7 @@ CREATE TABLE dbo.[sub_workers] (
   [title_th] NVARCHAR(200) NULL,
   [first_name_th] NVARCHAR(400) NULL,
   [last_name_th] NVARCHAR(400) NULL,
+  [co_emp_id] NVARCHAR(60) NULL,
   [nationality] NVARCHAR(MAX) NOT NULL CONSTRAINT [df_sub_workers_nationality] DEFAULT N'Thai',
   [id_last5] NVARCHAR(MAX) NULL,
   [passport_last5] NVARCHAR(MAX) NULL,
