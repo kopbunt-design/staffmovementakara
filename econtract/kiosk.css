@@ -97,7 +97,7 @@ body.kx-locked { touch-action: pan-x pan-y; -webkit-user-select: none; user-sele
 .kx-keys { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
 .kx-keys button { height: 62px; border-radius: 16px; border: 1px solid var(--line); background: #F7F8FB; font-size: 24px; font-weight: 600; color: var(--navy); cursor: pointer; }
 .kx-keys button:active { background: var(--info-bg); transform: scale(.97); }
-.kx-devs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 12px; }
+.kx-devs { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; margin-bottom: 12px; }
 .kx-devs button { border: 2px solid var(--line); background: #fff; border-radius: 16px; padding: 12px 0; cursor: pointer; font-size: 18px; display: flex; flex-direction: column; align-items: center; gap: 2px; }
 .kx-devs button b { font-size: 22px; color: var(--navy); }
 .kx-devs button.on { border-color: var(--gold); background: #FFF8E4; }

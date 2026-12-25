@@ -122,7 +122,7 @@ Routes `#/overview` (every unfinished contract with its **next step** — `flow(
 (emp.js posts `act` / `done` to the parent) → on done the iframe is dropped and a **QR of the download link** is shown for the employee to scan
 with their phone (PIN still needed) → back to the queue after 120 s. 3 min idle → 20 s "still there?" → cleared; leaving mid-way = hold 1.5 s.
 A LINE link already sent stays valid (`ec_emp_link` reuses an unexpired token).
-**4 tablets + lock-down** (user 2026-12-25): first run asks the tablet's name (แท็บเล็ต 1–4 or typed) and a 4-digit HR exit code
+**5 tablets + lock-down** (user 2026-12-25): first run asks the tablet's name (แท็บเล็ต 1–5 or typed) and a 4-digit HR exit code
 (localStorage `ecKioskDevice`, changing it needs the code). Starting a person claims them (`ec_kiosk_claim`, heartbeat every 60 s, free after
 3 min silence / on sign / `ec_kiosk_release`; columns `ec_emp.kiosk_device/kiosk_at`); other tablets show "กำลังเซ็นที่ แท็บเล็ต N" and can take over
 only after confirming. Queue refreshes every 15 s. While an employee signs: Back is trapped (pushState + popstate), reload/close asks

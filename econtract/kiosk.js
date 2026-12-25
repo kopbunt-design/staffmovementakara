@@ -140,13 +140,13 @@ function askCode(title, ok) {
   draw(); document.body.appendChild(el);
 }
 
-// ---------------------------------------------------------------- ตั้งค่าเครื่อง (ครั้งแรก): เลือกเครื่องที่ 1–4 + รหัสออก
+// ---------------------------------------------------------------- ตั้งค่าเครื่อง (ครั้งแรก): เลือกเครื่องที่ 1–5 + รหัสออก
 function deviceSetup(after) {
   const cur = dev() || {};
   let name = cur.name || "", c1 = "";
   const el = document.createElement("div"); el.className = "kx-sheet kx-pad";
   const step1 = () => { el.innerHTML = `<div><h2>ตั้งค่าแท็บเล็ตเครื่องนี้</h2><p>ทำครั้งเดียว · ใช้ชื่อนี้บอกเครื่องอื่นว่าเครื่องนี้กำลังให้ใครเซ็นอยู่</p>
-      <div class="kx-devs">${[1, 2, 3, 4].map(n => `<button data-n="แท็บเล็ต ${n}" class="${name === `แท็บเล็ต ${n}` ? "on" : ""}">📱<b>${n}</b></button>`).join("")}</div>
+      <div class="kx-devs">${[1, 2, 3, 4, 5].map(n => `<button data-n="แท็บเล็ต ${n}" class="${name === `แท็บเล็ต ${n}` ? "on" : ""}">📱<b>${n}</b></button>`).join("")}</div>
       <input class="kx-in" id="kxName" placeholder="หรือพิมพ์ชื่อเอง เช่น แท็บเล็ตพิจิตร" value="${esc(name)}" maxlength="40">
       <button class="pc-btn" id="kxNext" style="margin-top:14px">ถัดไป: ตั้งรหัสออก →</button>${cur.name ? `<button class="ee-back" data-x>ยกเลิก</button>` : ""}</div>`;
     el.querySelectorAll("[data-n]").forEach(b => b.onclick = () => { name = b.dataset.n; $("#kxName").value = name; el.querySelectorAll("[data-n]").forEach(x => x.classList.toggle("on", x === b)); });
