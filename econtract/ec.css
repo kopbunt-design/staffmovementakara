@@ -1,0 +1,110 @@
+/* Akara Contract — เว็บสัญญาจ้างงาน /econtract (บน /fund/fx.css) · user 2026-12-25 */
+.ec-hero { position: relative; overflow: hidden; border-radius: var(--r-lg); padding: 24px 26px; color: #fff;
+  background: radial-gradient(110% 140% at 100% 0%, #2A5CA8 0%, var(--navy-800) 50%, var(--navy-950) 100%); box-shadow: var(--sh-2); }
+.ec-hero::after { content: ""; position: absolute; right: -60px; top: -60px; width: 240px; height: 240px; border-radius: 50%;
+  background: radial-gradient(circle, rgba(255,203,61,.32), rgba(255,203,61,0) 70%); }
+.ec-hero h2 { margin: 6px 0 4px; font-size: 24px; font-weight: 700; }
+.ec-hero p { margin: 0; color: #C5D3EC; }
+.ec-hero .ey { font-size: 12px; letter-spacing: .08em; color: var(--gold-400); font-weight: 600; text-transform: uppercase; }
+.ec-hero .acts { display: flex; gap: 10px; margin-top: 16px; flex-wrap: wrap; position: relative; z-index: 1; }
+.ec-hero .btn { border-color: rgba(255,255,255,.25); }
+.ec-hero .btn:not(.btn-g) { background: rgba(255,255,255,.1); color: #fff; }
+
+.kpi.click { cursor: pointer; }
+.kpi .ico { flex: none; }
+.ec-todo { display: flex; flex-direction: column; }
+.ec-todo-row { display: flex; align-items: center; gap: 14px; padding: 13px 22px; border-top: 1px solid var(--line-2); }
+.ec-todo-row:first-child { border-top: 0; }
+.ec-todo-row .who { flex: 1; min-width: 0; cursor: pointer; }
+.ec-todo-row .who b, .ec-todo-row .who span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; }
+.ec-todo-row .nx { font-size: 12.5px; color: var(--ink-2); min-width: 170px; }
+.ec-todo-row .nx small { display: block; color: var(--ink-3); font-size: 11.5px; }
+.ec-todo-h { padding: 12px 22px 6px; font-size: 12px; font-weight: 700; color: var(--ink-3); letter-spacing: .03em; display: flex; gap: 8px; align-items: center; background: #FAFBFD; border-top: 1px solid var(--line-2); }
+.ec-todo-h:first-child { border-top: 0; border-radius: var(--r-lg) var(--r-lg) 0 0; }
+.ec-hot { color: var(--amber-600); font-weight: 600; }
+@media (max-width: 760px) { .ec-todo-row { flex-wrap: wrap; } .ec-todo-row .nx { min-width: 0; flex: 1 1 100%; order: 3; } }
+
+/* ขั้นตอน 5 จุด */
+.ec-dots { display: inline-flex; gap: 4px; align-items: center; }
+.ec-dots i { width: 18px; height: 5px; border-radius: 9px; background: var(--line); }
+.ec-dots i.ok { background: var(--em-500); } .ec-dots i.on { background: var(--gold-500); } .ec-dots i.bad { background: var(--red-600); }
+.ec-nx { display: block; font-size: 12px; color: var(--ink-2); margin-top: 3px; }
+
+/* หน้าสัญญา */
+.ec-stepper { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; margin: 6px 0 18px; }
+.ec-stepper div { position: relative; display: flex; flex-direction: column; align-items: center; gap: 5px; font-size: 12px; color: var(--ink-3); text-align: center; }
+.ec-stepper div:not(:first-child)::before { content: ""; position: absolute; top: 14px; right: 50%; width: 100%; height: 2px; background: var(--line); }
+.ec-stepper div.ok:not(:first-child)::before, .ec-stepper div.on:not(:first-child)::before { background: var(--gold-500); }
+.ec-stepper i { position: relative; z-index: 1; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; font-style: normal; font-weight: 700;
+  background: #fff; border: 2px solid var(--line); font-size: 12.5px; }
+.ec-stepper .ok i { background: var(--gold-500); border-color: var(--gold-500); color: var(--navy-950); }
+.ec-stepper .on i { border-color: var(--navy-700); color: var(--navy-700); box-shadow: 0 0 0 5px rgba(23,56,106,.12); }
+.ec-stepper .ok, .ec-stepper .on { color: var(--ink); font-weight: 600; }
+.ec-stepper small { display: block; font-weight: 400; color: var(--ink-3); font-size: 11px; }
+
+.ec-page { display: grid; grid-template-columns: minmax(360px, 440px) minmax(0, 1fr); gap: 18px; align-items: start; }
+.ec-left { display: flex; flex-direction: column; gap: 14px; }
+.ec-right { position: sticky; top: 14px; }
+.ec-prev { position: relative; overflow: auto; height: calc(100vh - 150px); border-radius: var(--r-lg); background: #E4E8F0; border: 1px solid var(--line); }
+.ec-prev iframe { position: absolute; top: 0; left: 0; width: 794px; border: 0; transform-origin: 0 0; background: #fff; }
+.ec-prevbar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; font-size: 12.5px; color: var(--ink-3); }
+@media (max-width: 1100px) { .ec-page { grid-template-columns: minmax(0, 1fr); } .ec-right { position: static; } .ec-prev { height: 70vh; } }
+
+.ec-form { display: flex; flex-direction: column; gap: 11px; }
+.ec-form .fld .inp, .ec-form textarea.inp, .ec-form select.inp { width: 100%; }
+.ec-form textarea.inp { height: auto; padding: 9px 12px; resize: vertical; }
+.ec-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.ec-2.t { grid-template-columns: 110px 1fr; }
+.ec-sec { font-size: 12px; font-weight: 700; color: var(--navy-700); letter-spacing: .04em; margin-top: 8px; padding-top: 12px; border-top: 1px dashed var(--line); }
+.ec-sec:first-child { border-top: 0; padding-top: 0; margin-top: 0; }
+.ec-ocr { background: linear-gradient(135deg, #F1F6FF, #FFF9E6); border: 1px dashed #B7C8E6; border-radius: var(--r); padding: 12px 14px; font-size: 12.5px; color: var(--ink-2); }
+.ec-ocr b { color: var(--ink); }
+.ec-read .inp { background: #FFFBEB; border-color: #F5C842; }
+.ec-read > span::after { content: " · อ่านจากบัตร ตรวจด้วย"; color: var(--amber-600); }
+.ec-hint { font-size: 11.5px; color: var(--ink-3); }
+.ec-ok { color: var(--em-600); } .ec-bad { color: var(--red-600); }
+.ec-check { display: flex; gap: 8px; align-items: center; font-size: 13px; }
+
+.ec-next { border-radius: var(--r-lg); padding: 16px 18px; background: linear-gradient(135deg, #FFF8E1, #FFF1C9); border: 1px solid #F3D98A; }
+.ec-next .t { font-size: 11.5px; font-weight: 700; color: #8A6500; letter-spacing: .05em; }
+.ec-next b { display: block; font-size: 16px; margin: 3px 0 2px; color: var(--ink); }
+.ec-next p { margin: 0 0 10px; font-size: 12.5px; color: var(--ink-2); }
+.ec-next .acts { display: flex; gap: 8px; flex-wrap: wrap; }
+.ec-next.done { background: linear-gradient(135deg, #E6F8F0, #D3F2E4); border-color: #A9E2C8; } .ec-next.done .t { color: var(--em-600); }
+.ec-next.red { background: var(--red-100); border-color: #F3B9B3; } .ec-next.red .t { color: var(--red-600); }
+
+.ec-signs { display: flex; flex-direction: column; gap: 8px; font-size: 13px; }
+.ec-signs div { display: flex; gap: 10px; align-items: center; }
+.ec-signs i { font-style: normal; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; font-size: 12px; background: var(--line-2); color: var(--ink-3); flex: none; }
+.ec-signs .ok i { background: var(--em-100); color: var(--em-600); }
+.ec-signs span { color: var(--ink-3); font-size: 12px; }
+.ec-link { display: flex; gap: 6px; align-items: center; margin: 8px 0 4px; }
+.ec-link .inp { flex: 1; font-size: 11.5px; color: var(--ink-3); height: 32px; }
+.ec-meta { font-size: 11.5px; color: var(--ink-3); line-height: 1.6; }
+.ec-meta a { cursor: pointer; }
+.ec-log summary { cursor: pointer; font-size: 12px; color: var(--ink-3); margin-top: 8px; }
+.ec-log div { font-size: 12px; padding: 4px 0; border-top: 1px dashed var(--line); }
+.ec-log span { color: var(--ink-3); margin-right: 8px; }
+
+.ec-bar { position: sticky; bottom: 0; z-index: 5; margin: 18px -36px -60px; padding: 12px 36px; background: rgba(255,255,255,.92); backdrop-filter: blur(8px);
+  border-top: 1px solid var(--line); display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.ec-bar .sp { flex: 1; }
+.ec-bar select.inp { max-width: 230px; }
+.ec-bar .warn { font-size: 12px; color: var(--red-600); max-width: 280px; line-height: 1.35; }
+
+/* แท็บเล็ต */
+.ec-tablet { display: flex; gap: 18px; align-items: center; padding: 20px 22px; border-radius: var(--r-lg); color: #fff; cursor: pointer; text-decoration: none !important;
+  background: linear-gradient(120deg, var(--navy-800), #2A5CA8); box-shadow: var(--sh-2); }
+.ec-tablet .ic { width: 54px; height: 54px; border-radius: 16px; background: rgba(255,203,61,.18); display: grid; place-items: center; color: var(--gold-400); flex: none; }
+.ec-tablet .ic svg { width: 28px; height: 28px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.ec-tablet b { display: block; font-size: 17px; } .ec-tablet span { color: #C5D3EC; font-size: 13px; }
+.ec-tablet em { margin-left: auto; font-style: normal; color: var(--gold-400); font-weight: 700; font-size: 15px; white-space: nowrap; }
+
+/* ครอปบัตร */
+.ec-modal { position: fixed; inset: 0; z-index: 80; background: rgba(6,18,36,.55); display: grid; place-items: center; padding: 16px; }
+.ec-modal > div { background: #fff; border-radius: var(--r-lg); width: min(900px, 96vw); max-height: 94vh; display: flex; flex-direction: column; overflow: hidden; }
+.ec-modal .h { padding: 14px 18px; border-bottom: 1px solid var(--line-2); font-weight: 700; display: flex; justify-content: space-between; }
+.ec-modal .b { padding: 14px 18px; overflow: auto; }
+.ec-modal .f { padding: 12px 18px; border-top: 1px solid var(--line-2); display: flex; justify-content: flex-end; gap: 8px; }
+.ec-nav-new { margin: 6px 14px 10px; justify-content: center; }
+@media (max-width: 860px) { .ec-bar { margin: 18px -16px -50px; padding: 10px 16px; } .ec-stepper small { display: none; } }

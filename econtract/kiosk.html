@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#1D2B4F">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>โหมดแท็บเล็ต · ลงนามสัญญาจ้าง</title>
+<link rel="icon" href="/assets/logo.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&family=Noto+Sans+Thai:wght@600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/connect/pc.css?v=1">
+<link rel="stylesheet" href="/econtract/emp.css?v=2">
+<link rel="stylesheet" href="/econtract/kiosk.css?v=1">
+</head>
+<body>
+<!--
+  โหมดแท็บเล็ต (user 2026-12-25): HR มีแท็บเล็ตกลาง ให้พนักงานเซ็นสัญญาต่อหน้า
+  คิวสัญญาที่รอพนักงานเซ็น (ec_kiosk_list) → HR แตะชื่อ → เต็มจอ → พนักงานทำขั้นตอนเดียวกับลิงก์ (emp.html?kiosk=1 ใน iframe)
+  → เสร็จ: QR ลิงก์ดาวน์โหลดให้สแกนเก็บในมือถือ → ล้างจอ กลับคิว · ว่าง 3 นาทีถามก่อนล้าง · ออกกลางคัน = กดค้าง (HR)
+  ต้องเข้าระบบ HR บนแท็บเล็ต + สิทธิ์ data.empcontract.write · ห้าม import js/app.js
+-->
+<div id="kx"><div class="ee-load"><span class="pc-spin"></span> กำลังโหลด…</div></div>
+<div class="ee-toasts" id="eeToasts"></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script type="module" src="/econtract/kiosk.js?v=1"></script>
+</body>
+</html>

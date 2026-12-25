@@ -1,0 +1,83 @@
+/* โหมดแท็บเล็ต — econtract/kiosk.html (บน pc.css + emp.css) */
+body { background: var(--cream); }
+#kx { min-height: 100vh; display: flex; flex-direction: column; }
+
+/* ---------- คิว (หน้าของ HR) */
+.kx-top { background: var(--navy); color: #fff; padding: 14px max(20px, env(safe-area-inset-left)); display: flex; align-items: center; gap: 14px; }
+.kx-top h1 { margin: 0; font-size: 18px; font-weight: 700; flex: 1; }
+.kx-top h1 small { display: block; font-size: 12.5px; font-weight: 400; color: #C9D2E8; }
+.kx-top a, .kx-top button { color: #fff; background: rgba(255,255,255,.1); border: 1px solid rgba(255,255,255,.2); border-radius: 999px; padding: 6px 14px;
+  font-size: 13px; text-decoration: none; cursor: pointer; }
+.kx-wrap { width: 100%; max-width: 1080px; margin: 0 auto; padding: 22px 20px 40px; }
+.kx-kpis { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-bottom: 18px; }
+.kx-kpi { background: #fff; border-radius: 14px; padding: 14px 16px; box-shadow: var(--shadow); border: 1px solid var(--line-2); }
+.kx-kpi b { display: block; font-size: 28px; font-weight: 800; color: var(--navy); line-height: 1.1; font-family: "Noto Sans Thai", sans-serif; }
+.kx-kpi span { font-size: 13px; color: var(--ink-3); }
+.kx-kpi.gold { background: linear-gradient(135deg, #FFF8E4, #FDF1CC); border-color: #F0DC9E; } .kx-kpi.gold b { color: #7A5200; }
+.kx-search { display: flex; gap: 10px; align-items: center; background: #fff; border: 1.5px solid var(--line); border-radius: 14px; padding: 0 14px; margin-bottom: 16px; }
+.kx-search input { flex: 1; border: 0; outline: 0; padding: 14px 0; font-size: 16px; background: none; }
+.kx-h { font-size: 13px; font-weight: 600; color: var(--ink-2); margin: 18px 2px 10px; display: flex; gap: 8px; align-items: center; }
+.kx-h em { font-style: normal; background: var(--navy); color: #fff; border-radius: 99px; padding: 0 8px; font-size: 12px; }
+.kx-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 12px; }
+.kx-card { display: flex; gap: 14px; align-items: center; text-align: left; background: #fff; border: 1.5px solid var(--line-2); border-radius: 16px; padding: 16px;
+  cursor: pointer; box-shadow: var(--shadow); transition: transform .12s, border-color .12s; font: inherit; color: inherit; width: 100%; }
+.kx-card:hover, .kx-card:active { border-color: var(--gold); transform: translateY(-1px); }
+.kx-av { width: 48px; height: 48px; border-radius: 14px; flex: none; display: grid; place-items: center; font-weight: 700; font-size: 19px; color: var(--navy);
+  background: linear-gradient(150deg, #EEF2FA, #DCE3F3); }
+.kx-card .t { flex: 1; min-width: 0; }
+.kx-card .t b { display: block; font-size: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kx-card .t span { display: block; font-size: 13px; color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kx-tags { display: flex; gap: 5px; flex-wrap: wrap; margin-top: 5px; }
+.kx-tag { font-size: 11.5px; padding: 1px 8px; border-radius: 99px; background: #F1F3F7; color: var(--ink-2); }
+.kx-tag.hot { background: #FFF1D6; color: #8A5A00; font-weight: 600; }
+.kx-tag.read { background: var(--info-bg); color: var(--navy-3); }
+.kx-tag.ok { background: var(--ok-bg); color: var(--ok); }
+.kx-go { font-size: 22px; color: var(--gold); }
+.kx-card.done .kx-av { background: var(--ok-bg); color: var(--ok); }
+.kx-empty { text-align: center; color: var(--ink-3); padding: 50px 10px; background: #fff; border-radius: 16px; border: 1.5px dashed var(--line); }
+@media (max-width: 640px) { .kx-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; } .kx-kpi b { font-size: 22px; } }
+
+/* ---------- ส่งต่อให้พนักงาน (แผ่นยืนยัน) */
+.kx-sheet { position: fixed; inset: 0; z-index: 40; background: rgba(15,23,42,.55); display: grid; place-items: center; padding: 20px; animation: kxFade .2s; }
+.kx-sheet > div { background: #fff; border-radius: 22px; padding: 28px 26px 22px; width: min(480px, 100%); text-align: center; box-shadow: 0 30px 60px -20px rgba(0,0,0,.45); }
+.kx-sheet .kx-av { width: 72px; height: 72px; font-size: 28px; margin: 0 auto 12px; border-radius: 20px; }
+.kx-sheet h2 { margin: 0 0 4px; font-size: 21px; color: var(--navy); }
+.kx-sheet p { margin: 0 0 16px; color: var(--ink-2); font-size: 14px; }
+.kx-sheet ol { text-align: left; margin: 0 0 18px; padding-left: 20px; color: var(--ink-2); font-size: 14px; display: grid; gap: 4px; }
+.kx-sheet .pc-btn { width: 100%; justify-content: center; padding: 15px; font-size: 17px; }
+.kx-sheet .ee-back { margin-top: 6px; }
+@keyframes kxFade { from { opacity: 0; } }
+
+/* ---------- หน้าพนักงาน (เต็มจอ) */
+.kx-run { position: fixed; inset: 0; display: flex; flex-direction: column; background: var(--cream); z-index: 20; }
+.kx-bar { background: var(--navy); color: #fff; display: flex; align-items: center; gap: 12px; padding: 10px max(16px, env(safe-area-inset-left)); font-size: 14px; }
+.kx-bar .pc-a { flex: none; }
+.kx-bar b { flex: 1; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kx-exit { position: relative; overflow: hidden; border: 1px solid rgba(255,255,255,.22); background: rgba(255,255,255,.08); color: #C9D2E8; border-radius: 999px;
+  padding: 6px 14px; font-size: 12.5px; cursor: pointer; user-select: none; -webkit-user-select: none; touch-action: none; }
+.kx-exit i { position: absolute; inset: 0; background: rgba(231,198,106,.45); transform-origin: left; transform: scaleX(0); }
+.kx-exit.hold i { transition: transform 1.5s linear; transform: scaleX(1); }
+.kx-exit span { position: relative; }
+.kx-run iframe { flex: 1; width: 100%; border: 0; background: transparent; }
+
+/* ว่างนาน */
+.kx-idle { position: fixed; inset: 0; z-index: 45; background: rgba(15,23,42,.6); display: grid; place-items: center; padding: 20px; }
+.kx-idle > div { background: #fff; border-radius: 22px; padding: 28px; width: min(420px, 100%); text-align: center; }
+.kx-idle b { display: block; font-size: 54px; color: var(--navy); font-family: "Noto Sans Thai", sans-serif; line-height: 1.1; }
+
+/* ---------- เสร็จ + QR */
+.kx-done { position: fixed; inset: 0; z-index: 30; overflow: auto; display: grid; place-items: center; padding: 24px;
+  background: radial-gradient(120% 120% at 50% 0%, #3C548F 0%, #1D2B4F 55%, #15203D 100%); color: #fff; }
+.kx-done-in { width: min(820px, 100%); display: grid; grid-template-columns: 1fr auto; gap: 28px; align-items: center; }
+.kx-done h2 { margin: 12px 0 6px; font-size: 30px; font-weight: 800; line-height: 1.25; }
+.kx-done p { color: #C9D2E8; margin: 0 0 8px; font-size: 15px; }
+.kx-done .ee-tick { margin: 0; background: rgba(18,138,94,.2); }
+.kx-qr { background: #fff; border-radius: 22px; padding: 18px; text-align: center; color: var(--ink); box-shadow: 0 30px 60px -24px rgba(0,0,0,.6); }
+.kx-qr svg { display: block; width: 240px; height: 240px; }
+.kx-qr span { display: block; font-size: 13px; color: var(--ink-2); margin-top: 8px; max-width: 240px; }
+.kx-steps { display: grid; gap: 8px; margin: 16px 0 22px; }
+.kx-steps div { display: flex; gap: 12px; align-items: center; font-size: 15px; color: #E3E8F4; }
+.kx-steps em { font-style: normal; width: 28px; height: 28px; border-radius: 50%; background: var(--gold); color: var(--navy); display: grid; place-items: center; font-weight: 700; flex: none; }
+.kx-done .pc-btn { padding: 15px 26px; font-size: 16px; }
+.kx-count { font-size: 13px; color: #9DAAC8; margin-top: 10px; }
+@media (max-width: 720px) { .kx-done-in { grid-template-columns: 1fr; text-align: center; } .kx-done .ee-tick { margin: 0 auto; } .kx-qr { margin: 0 auto; } .kx-steps div { justify-content: center; } }

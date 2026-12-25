@@ -26,6 +26,14 @@ const IC = {
 };
 const tick = `<div class="ee-tick">${svg('<path d="M5 12.5l4.5 4.5L19 7.5"/>')}</div>`;
 const inLine = /\bLine\//i.test(navigator.userAgent);
+// โหมดแท็บเล็ต (econtract/kiosk.html เปิดหน้านี้ใน iframe): ซ่อนหัว/ท้าย · แจ้งแม่เมื่อเซ็นเสร็จ + เมื่อมีการแตะ (นับเวลาว่าง)
+const KIOSK = new URLSearchParams(location.search).get("kiosk") === "1" && window.parent !== window;
+const tell = m => { if (KIOSK) window.parent.postMessage({ src: "ec-emp", ...m }, location.origin); };
+if (KIOSK) {
+  document.body.classList.add("kiosk");
+  let last = 0; const act = () => { const n = Date.now(); if (n - last > 4000) { last = n; tell({ type: "act" }); } };
+  ["pointerdown", "keydown", "scroll"].forEach(ev => document.addEventListener(ev, act, { passive: true, capture: true }));
+}
 
 const S = { info: null, step: "", last5: "", pin1: "", pin2: "", pin: "", doc: null, sig: "", read: false, err: "", busy: false, show: false, pdf: null };
 
@@ -116,7 +124,7 @@ function render() {
           <div><span>ทดลองงานถึง</span><b>${d.no_probation ? "ไม่มีทดลองงาน" : esc(thLong(d.probation_end) || "-")}</b></div>
           ${loc ? `<div><span>สถานที่ทำงาน</span><b>${esc(loc)}</b></div>` : ""}
         </div>
-        <div class="ee-docbar"><span>สัญญา 4 หน้า · เลื่อนอ่านในกรอบ</span><button class="ee-eye" id="eeFull">เปิดเต็มจอ ↗</button></div>
+        <div class="ee-docbar"><span>สัญญา 4 หน้า · เลื่อนอ่านในกรอบ</span>${KIOSK ? "" : `<button class="ee-eye" id="eeFull">เปิดเต็มจอ ↗</button>`}</div>
         <div class="ee-doc clip" id="eeDoc"></div><div class="ee-read"><i id="eeBar"></i></div>
         <label class="ee-check ${S.read ? "on" : ""}" id="eeChk"><input type="checkbox" ${S.read ? "checked" : ""}>
           <span>ข้าพเจ้าได้อ่านและเข้าใจข้อความในสัญญาจ้างงานฉบับนี้ทั้งหมดแล้ว และยินยอมลงนามด้วยลายมือชื่ออิเล็กทรอนิกส์</span></label>
@@ -217,7 +225,7 @@ function wire() {
     drawDoc(false);
     $("#eeChk").onchange = e => { S.read = e.target.checked; $("#eeChk").classList.toggle("on", S.read); $("#eeNext").disabled = !S.read; };
     $("#eeNext").onclick = () => go("sign");
-    $("#eeFull").onclick = () => { const u = URL.createObjectURL(new Blob([docHtml(false)], { type: "text/html" })); window.open(u, "_blank"); setTimeout(() => URL.revokeObjectURL(u), 60000); };
+    if ($("#eeFull")) $("#eeFull").onclick = () => { const u = URL.createObjectURL(new Blob([docHtml(false)], { type: "text/html" })); window.open(u, "_blank"); setTimeout(() => URL.revokeObjectURL(u), 60000); };
   }
   if (st === "sign") {
     initPad();
@@ -260,7 +268,7 @@ async function submitSign() {
   try {
     const d = await call("ec_emp_sign", { p_last5: S.last5, p_sig: S.sig, p_pin: S.pin1 });
     S.busy = false;
-    if (d.done) { S.info = { ...S.info, signed_at: d.signed_at }; S.pin1 = S.pin2 = ""; return go("done"); }
+    if (d.done) { S.info = { ...S.info, signed_at: d.signed_at }; S.pin1 = S.pin2 = ""; S.last5 = ""; S.sig = ""; tell({ type: "done", signed_at: d.signed_at }); return go("done"); }
     if (d.pin_bad) { S.pin1 = S.pin2 = ""; render(); return setErr(d.pin_bad); }
     if (d.sig_bad) { S.sig = ""; go("sign"); return setErr(d.sig_bad); }
     if (d.wrong) { S.last5 = ""; go("id"); return setErr("เลขบัตรไม่ตรง กรุณายืนยันตัวอีกครั้ง"); }

@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Akara Contract · สัญญาจ้างงาน</title>
+<link rel="icon" href="/assets/logo.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/fund/fx.css?v=4">
+<link rel="stylesheet" href="/econtract/ec.css?v=1">
+</head>
+<body>
+<!--
+  Akara Contract — เว็บสัญญาจ้างงาน (/econtract) แยกจากระบบ HR (user 2026-12-25 "ทำเว็บแยกเลย งานเยอะ") · login เดียวกัน
+  ทำสัญญา (อ่านบัตร) → ผู้แทนบริษัท + พยานลงนาม → พนักงานลงนามออนไลน์ (ลิงก์ LINE หรือแท็บเล็ต kiosk.html) → ลิงก์ดาวน์โหลดด้วยรหัส 5 หลัก → แฟ้มพนักงาน
+  ec.js · หน้าพนักงาน emp.html · ผู้แทนบริษัทจากอีเมล sign.html · โหมดแท็บเล็ต kiosk.html · ห้าม import js/app.js
+-->
+<div class="fx-shell">
+  <aside class="fx-side">
+    <div class="fx-brand">
+      <div class="logo"><svg viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8Z"/><path d="M14 3v5h5"/><path d="M8 17c1.5-2 2.5-2 3.5 0s2 1 3-1"/></svg></div>
+      <div><b>AKARA CONTRACT</b><span>สัญญาจ้างงาน</span></div>
+    </div>
+    <a class="btn btn-g ec-nav-new" href="#/new" id="navNew"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>ทำสัญญาจ้าง</a>
+    <nav class="fx-nav" id="fxNav">
+      <a href="#/overview" data-r="overview"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>ภาพรวม<em id="navTodo"></em></a>
+      <a href="#/list" data-r="list"><svg viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>สัญญาทั้งหมด</a>
+      <a href="#/sign" data-r="sign"><svg viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>รอฉันลงนาม<em id="navSign"></em></a>
+      <a href="#/employee" data-r="employee"><svg viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="m16 11 2 2 4-4"/></svg>ให้พนักงานเซ็น<em id="navEmp"></em></a>
+      <a href="/econtract/kiosk.html" id="navKiosk"><svg viewBox="0 0 24 24"><rect x="4" y="2" width="16" height="20" rx="2.5"/><path d="M11 18h2"/></svg>โหมดแท็บเล็ต</a>
+      <a href="#/settings" data-r="settings" id="navSet"><svg viewBox="0 0 24 24"><path d="M4 4h16v16H4z" opacity="0"/><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg>ตั้งค่าอีเมล</a>
+    </nav>
+    <div class="fx-foot">
+      <a class="fx-back" href="/"><svg viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg>กลับไประบบ HR</a>
+      <div class="fx-user" id="fxUser"></div>
+    </div>
+  </aside>
+  <main class="fx-main" id="fxMain"><div class="fx-loading">กำลังโหลด…</div></main>
+</div>
+<div class="toasts" id="fxToasts"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<!-- hr-letters / mail-templates (ไฟล์เมล .eml + ตัวแก้แบบอีเมล) import "./app.js" — ใช้ตัวแทนของ Akara Fund ไม่บูตระบบ HR -->
+<script type="importmap">{ "imports": { "/js/app.js": "/fund/app-shim.js" } }</script>
+<script type="module" src="/econtract/ec.js?v=1"></script>
+</body>
+</html>

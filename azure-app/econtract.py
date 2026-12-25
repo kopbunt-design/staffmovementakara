@@ -308,6 +308,22 @@ def ec_emp_unlock(r, p_id):
     return {"ok": True}
 
 
+@fn
+def ec_kiosk_list(r):
+    """โหมดแท็บเล็ต (econtract/kiosk.html): สัญญาที่ผู้แทน+พยานลงนามครบ + สถานะพนักงาน · ไม่ส่งเงินเดือน/เลขบัตร"""
+    _hr(r)
+    out = []
+    for x in r.rows(None, """SELECT c.id, c.title_th, c.name_th, c.position_th, c.start_date, c.location, c.emp_code,
+                                    e.opened_at, e.signed_at, e.sign_token, e.dl_count
+                             FROM dbo.emp_contracts c LEFT JOIN dbo.ec_emp e ON e.contract_id = c.id
+                             WHERE c.status = N'signed' ORDER BY c.start_date DESC, c.id DESC"""):
+        st = "signed" if x.get("signed_at") else "opened" if x.get("opened_at") and x.get("sign_token") else "link" if x.get("sign_token") else "none"
+        out.append({"id": x["id"], "name": _who(x), "position": x.get("position_th"), "start_date": _iso(x.get("start_date")),
+                    "location": x.get("location"), "emp_code": x.get("emp_code"), "stage": st,
+                    "signed_at": _iso(x.get("signed_at")), "dl_count": x.get("dl_count") or 0})
+    return out
+
+
 # ================================================================================ พนักงาน (ไม่ต้อง login)
 def _by_token(r, token):
     t = str(token or "")

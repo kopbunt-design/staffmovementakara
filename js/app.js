@@ -326,6 +326,9 @@ export function navigate(page) {
   // กองทุนสำรองเลี้ยงชีพ + แบบฟอร์มกองทุน → เว็บแยก Akara Fund /fund (2026-11-13) — ?fund=ID จากอีเมล/กระดิ่ง/งานค้าง ส่งต่อไป
   if (page === "fundforms") { import("./launcher.js").then(m => m.pushRecent(page)).catch(() => {});
     const id = new URLSearchParams(location.search).get("fund"); location.href = `/fund/${id ? "?fund=" + encodeURIComponent(id) : ""}#/forms`; return; }
+  // สัญญาจ้างงาน → เว็บแยก Akara Contract /econtract (2026-12-25) — ?econtract=ID จากอีเมล/กระดิ่ง ส่งต่อไปหน้าสัญญานั้น
+  if (page === "empcontract") { import("./launcher.js").then(m => m.pushRecent(page)).catch(() => {});
+    const id = new URLSearchParams(location.search).get("econtract"); location.href = `/econtract/${id ? "#/c/" + encodeURIComponent(id) : ""}`; return; }
   if (page === "tax") { import("./launcher.js").then(m => m.pushRecent(page)).catch(() => {}); location.href = "/tax/"; return; }
   if (page === "bonus") { import("./launcher.js").then(m => m.pushRecent(page)).catch(() => {}); location.href = "/bonus/"; return; }
   if (page === "pvd") { import("./launcher.js").then(m => m.pushRecent(page)).catch(() => {}); location.href = "/fund/"; return; }
@@ -457,7 +460,6 @@ async function renderPage(page) {
   else if(page==="payrollapproval") (await import(`./payroll-approval.js?v=${PAGE_V}`)).renderPayrollApproval();
   else if(page==="fundforms") (await import(`./fund-forms.js?v=${PAGE_V}`)).renderFundForms();
   else if(page==="letters") (await import("./hr-letters.js")).renderLetters();
-  else if(page==="empcontract") (await import(`./emp-contract.js?v=${PAGE_V}`)).renderEmpContract();
   else if(page==="paf") (await import(`./paf.js?v=${PAGE_V}`)).renderPaf();
   else if(page==="shiftallow") (await import("./shift-allowance.js")).renderShiftAllowance();
   else if(page==="diligence") (await import(`./diligence.js?v=${PAGE_V}`)).renderDiligence();

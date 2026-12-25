@@ -120,3 +120,12 @@
 .ee-toasts { position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%); display: flex; flex-direction: column; gap: 8px; z-index: 50; width: min(92vw, 420px); }
 .ee-toast { background: var(--navy); color: #fff; border-radius: 12px; padding: 11px 16px; font-size: 14px; box-shadow: 0 10px 30px -12px rgba(0,0,0,.5); }
 .ee-toast.err { background: var(--bad); }
+
+/* โหมดแท็บเล็ต (ใน iframe ของ kiosk.html) — ไม่มีหัว/ท้าย · กรอบสัญญาสูงขึ้น · ปุ่มใหญ่ขึ้นสำหรับนิ้ว */
+body.kiosk .pc-top, body.kiosk .pc-foot { display: none; }
+body.kiosk { background: transparent; }
+body.kiosk .ee-main { max-width: 980px; padding-top: 18px; }
+body.kiosk .ee-doc.clip { max-height: 68vh; }
+body.kiosk .pc-btn { padding: 14px 26px; font-size: 16px; }
+body.kiosk .ee-pin input { width: 62px; height: 70px; font-size: 30px; }
+body.kiosk .ee-pad { aspect-ratio: 3 / 1; }
