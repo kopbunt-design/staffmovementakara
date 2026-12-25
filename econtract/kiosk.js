@@ -149,9 +149,9 @@ function deviceSetup(after) {
       <div class="kx-devs">${[1, 2, 3, 4, 5].map(n => `<button data-n="แท็บเล็ต ${n}" class="${name === `แท็บเล็ต ${n}` ? "on" : ""}">📱<b>${n}</b></button>`).join("")}</div>
       <input class="kx-in" id="kxName" placeholder="หรือพิมพ์ชื่อเอง เช่น แท็บเล็ตพิจิตร" value="${esc(name)}" maxlength="40">
       <button class="pc-btn" id="kxNext" style="margin-top:14px">ถัดไป: ตั้งรหัสออก →</button>${cur.name ? `<button class="ee-back" data-x>ยกเลิก</button>` : ""}</div>`;
-    el.querySelectorAll("[data-n]").forEach(b => b.onclick = () => { name = b.dataset.n; $("#kxName").value = name; el.querySelectorAll("[data-n]").forEach(x => x.classList.toggle("on", x === b)); });
-    $("#kxName").oninput = e => { name = e.target.value.trim(); };
-    $("#kxNext").onclick = () => name ? pad("ตั้งรหัสออก 4 หลัก (ของ HR — ไม่บอกพนักงาน)", v => { c1 = v; pad("ใส่รหัสออกอีกครั้ง", v2 => v2 === c1 ? save() : (toast("รหัสไม่ตรงกัน ลองใหม่", "error"), step1())); }) : toast("เลือกเครื่อง หรือพิมพ์ชื่อ", "error");
+    el.querySelectorAll("[data-n]").forEach(b => b.onclick = () => { name = b.dataset.n; el.querySelector("#kxName").value = name; el.querySelectorAll("[data-n]").forEach(x => x.classList.toggle("on", x === b)); });
+    el.querySelector("#kxName").oninput = e => { name = e.target.value.trim(); };
+    el.querySelector("#kxNext").onclick = () => name ? pad("ตั้งรหัสออก 4 หลัก (ของ HR — ไม่บอกพนักงาน)", v => { c1 = v; pad("ใส่รหัสออกอีกครั้ง", v2 => v2 === c1 ? save() : (toast("รหัสไม่ตรงกัน ลองใหม่", "error"), step1())); }) : toast("เลือกเครื่อง หรือพิมพ์ชื่อ", "error");
     el.querySelector("[data-x]")?.addEventListener("click", () => el.remove()); };
   const pad = (title, ok) => { let v = "";
     const draw = () => { el.innerHTML = `<div><h2 style="font-size:18px">${esc(title)}</h2><div class="kx-dots">${[0, 1, 2, 3].map(i => `<i class="${i < v.length ? "on" : ""}"></i>`).join("")}</div>
@@ -160,7 +160,7 @@ function deviceSetup(after) {
       el.querySelector("[data-b]").onclick = step1; };
     draw(); };
   const save = () => { localStorage.setItem(DEV_KEY, JSON.stringify({ name: name.slice(0, 40), code: c1 })); el.remove(); toast(`ตั้งค่าแล้ว · ${name}`, "success"); after?.(); };
-  step1(); document.body.appendChild(el);
+  document.body.appendChild(el); step1();
 }
 function holdToExit(btn, fn) {
   let t = null;
@@ -223,6 +223,11 @@ async function keepAwake() { try { if ("wakeLock" in navigator && !S.wake) { S.w
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && S.cur) keepAwake(); });
 
 // ---------------------------------------------------------------- เริ่ม
+// พังเงียบ = จอเปล่า (2026-12-25 เกิดจริง) → บอกสาเหตุบนจอแทน
+const showErr = m => { if (!document.querySelector(".kx-sheet") && !kx.querySelector(".kx-card, .kx-run, .kx-done"))
+  kx.innerHTML = `<div class="ee-main"><section class="ee-card ee-center"><h2>เปิดโหมดแท็บเล็ตไม่สำเร็จ</h2><p class="ee-sub">${esc(m)}</p><button class="pc-btn" onclick="location.reload()">ลองใหม่</button></section></div>`; };
+window.addEventListener("error", e => showErr(e.message || "ข้อผิดพลาดไม่ทราบสาเหตุ"));
+window.addEventListener("unhandledrejection", e => showErr(e.reason?.message || String(e.reason || "")));
 (async function boot() {
   const { data: { session } } = await supabase.auth.getSession();
   if (!session) { kx.innerHTML = `<div class="ee-main"><section class="ee-card ee-center"><h2>กรุณาเข้าสู่ระบบ HR บนแท็บเล็ตนี้ก่อน</h2><p class="ee-sub">โหมดแท็บเล็ตใช้บัญชี HR ที่มีสิทธิ์ทำสัญญาจ้าง</p><a class="pc-btn" href="/">ไปหน้าเข้าสู่ระบบ</a></section></div>`; return; }
