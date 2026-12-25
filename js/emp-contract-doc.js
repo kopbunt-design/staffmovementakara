@@ -58,7 +58,7 @@ h3{margin-bottom:13px;font-size:18.67px;font-weight:700;text-decoration:underlin
 .sign .nm{text-align:center;padding-top:2px}.sign .gap{height:20mm}
 .draft{position:absolute;top:42%;left:0;right:0;text-align:center;font-size:56px;color:rgba(200,0,0,.12);transform:rotate(-24deg);font-weight:700}`;
 
-// d = ข้อมูลสัญญา · opts.idFull = เลขบัตรเต็ม (ถ้าไม่ใส่จะแสดงแค่ 5 ตัวท้าย) · opts.sig = { signer:{name,img}, witness:{name,img} } · opts.draft
+// d = ข้อมูลสัญญา · opts.idFull = เลขบัตรเต็ม (ถ้าไม่ใส่จะแสดงแค่ 5 ตัวท้าย) · opts.sig = { signer, witness, employee: {name,img} } (employee = เซ็นออนไลน์ · econtract.py) · opts.draft
 // จัดเต็มบรรทัดแบบ Word (Thai Distributed) = text-justify:inter-character — ไม่งั้นยืดแค่ช่องว่าง เกิดรูโหว่ (user 2026-10-15)
 // ตัดบรรทัดภาษาไทย: เบราว์เซอร์ตัดตามพจนานุกรม ICU ซึ่งละเอียดเกินไป ("จ้าง|งาน" "ดัง|กล่าว" "เหมาะ|สม" "อัคร|า")
 // → คำประสม/วลีในตัวสัญญาทั้งฉบับ (ไล่จาก Intl.Segmenter แล้ว 2026-10-15) ห้ามตัดกลาง · แก้ข้อความสัญญาแล้วเจอคำขาดกลาง เพิ่มที่นี่
@@ -117,7 +117,7 @@ ${page(3)}</section>
   <section class="pg">${wm}${hd}
     <h3>14. การดัดแปลงแก้ไข</h3><p class="j">สัญญาฉบับนี้อาจแก้ไข แทนที่ หรือทำให้เป็นโมฆะได้ก็ต่อเมื่อคู่สัญญาทั้งสองฝ่ายได้ลงนามเป็นลายลักษณ์อักษร นอกจากนี้ความเสียหายทางกายภาพหรือการสูญหายของเอกสารนี้จะไม่ถูกตีความว่าเป็นการแก้ไขหรือยุติข้อตกลงที่มีอยู่ในที่นี้</p>
     <p class="ind j">พนักงานจะต้องปฏิบัติตามระเบียบ และข้อบังคับการทำงานของบริษัท อันไม่ขัดต่อพระราชบัญญัติคุ้มครองแรงงาน และขนบธรรมเนียมประเพณีอันดีงามในสังคม <b>คู่สัญญา</b>ได้อ่าน และทำความเข้าใจในสัญญาจ้างนี้โดยตลอดแล้ว จึงได้ลงนามไว้ต่อหน้าพยานเป็นสำคัญ</p>
-    <div class="sign"><table>${signRow(opts.sig?.signer, "ในนามบริษัท / ทำแทนบริษัท")}${signRow(null, "พนักงาน", who)}${signRow(opts.sig?.witness, "พยาน", "", true)}</table></div>${page(4)}</section>
+    <div class="sign"><table>${signRow(opts.sig?.signer, "ในนามบริษัท / ทำแทนบริษัท")}${signRow(opts.sig?.employee, "พนักงาน", who)}${signRow(opts.sig?.witness, "พยาน", "", true)}</table></div>${page(4)}</section>
   </body></html>`);
 }
 

@@ -9,7 +9,9 @@ import { readIdCard, readRegion, complete } from "./idcard-read.js";
 // สัญญาจ้างงาน (AKR-OHR-FM-006) — งานเอกสาร HR · sql/schema_emp_contract.sql
 //   ผู้สมัครยังไม่อยู่ในทะเบียน → กรอกเอง หรืออ่านจากรูปบัตรประชาชน (Tesseract ในเบราว์เซอร์ รูปไม่ถูกส่งขึ้นไหน)
 //   เก็บเลขบัตรเต็ม (id_card · ผู้ใช้ขอ 2026-10-15 — เดิมเก็บแค่ 5 ตัวท้าย) · ฉบับเก่าที่มีแค่ 5 ตัวท้ายเติมเลขเต็มได้ตอนพิมพ์
-//   ลงนามออนไลน์: ผู้แทนบริษัท + พยาน (ec_sign) → ครบสองคน = ลงนามแล้ว → HR พิมพ์ให้พนักงานเซ็นมือ
+//   ลงนามออนไลน์: ผู้แทนบริษัท + พยาน (ec_sign) → ครบสองคน = ลงนามแล้ว → พนักงานเซ็นออนไลน์หลังสุด (user 2026-12-24)
+//   พนักงาน: HR คัดลอกลิงก์ /econtract/emp.html?t= ส่ง LINE/SMS → ยืนยันเลขบัตร 5 ตัวท้าย อ่าน เซ็น ตั้งรหัส 5 หลัก
+//   → HR ส่งลิงก์ดาวน์โหลด (ใช้รหัสนั้นเปิด) · PDF เข้าแฟ้มพนักงานหมวดสัญญาจ้างเอง (ต้องมีรหัสพนักงาน) · azure-app/econtract.py
 //   ไม่รันเลขเอกสาร · อีเมลใช้แบบ ec_sign / ec_signed / ec_rejected (แก้ได้ที่แท็บตั้งค่า)
 // ============================================================================
 
@@ -22,9 +24,16 @@ const canWrite = () => can("data.empcontract.write"), canSign = () => can("data.
 const DEFAULT_MAIL = [{ key: "ec_sign", label: "ขอลงนามสัญญาจ้าง", subject: "[ขอลงนาม] สัญญาจ้างงาน — {{person}}", html: `<p>มีสัญญาจ้างงานรอลงนามจากท่าน: {{person}} · {{kind}}</p><p><a href="{{link}}">เปิดสัญญา</a></p>` }];
 const MAIL_TO = { ec_sign: "ผู้แทนบริษัท ({{link}} = ลิงก์ลงนามไม่ต้อง login) และพยาน (ลิงก์เข้าระบบ) — ส่งแยกฉบับ", ec_signed: "HR คนที่ส่งลงนาม", ec_rejected: "HR คนที่ส่งลงนาม" };
 
-let rows = [], signers = [], mailCfg = { mode: "outlook" }, mailTpl = [], tab = "all", tplKey = "ec_sign", search = "";
+let empSt = {}, rows = [], signers = [], mailCfg = { mode: "outlook" }, mailTpl = [], tab = "all", tplKey = "ec_sign", search = "";
 const nameOf = uid => signers.find(s => s.user_id === uid)?.name || "—";
 const who = r => `${r.title_th || ""}${r.name_th || ""}`;
+const thDT = iso => iso ? new Date(iso).toLocaleString("th-TH", { dateStyle: "medium", timeStyle: "short" }) : "";
+// สถานะพนักงานในรายการ (econtract.py ec_emp_states)
+const empLine = id => { const s = empSt[id] || {};
+  return s.stage === "signed" ? `<span style="color:var(--green);">✓ พนักงาน${s.dl_count ? ` · โหลดแล้ว ${s.dl_count}` : ""}</span>`
+    : s.stage === "opened" ? `<span style="color:var(--amber);">◔ พนักงานเปิดอ่านแล้ว</span>`
+    : s.stage === "link" ? `<span style="color:${s.expired ? "var(--red)" : "var(--muted)"};">○ พนักงาน · ${s.expired ? "ลิงก์หมดอายุ" : "ส่งลิงก์แล้ว"}</span>`
+    : `<span style="color:var(--blue);font-weight:600;">→ ส่งลิงก์ให้พนักงานเซ็น</span>`; };
 
 export function renderEmpContract() { boot(); }
 async function boot() {
@@ -32,6 +41,7 @@ async function boot() {
   pg.innerHTML = `<div class="section mt-4"><div class="card"><div class="card-body">กำลังโหลด…</div></div></div>`;
   const [c, sg, mc, mt] = await Promise.all([supabase.from("emp_contracts").select("*").order("created_at", { ascending: false }).limit(1000), supabase.rpc("ec_signers"),
     supabase.from("mail_settings").select("*").eq("id", 1).maybeSingle(), supabase.from("mail_templates").select("*").like("key", "ec_%")]);
+  try { const { data } = await supabase.rpc("ec_emp_states"); empSt = data || {}; } catch { empSt = {}; }
   if (c.error) { pg.innerHTML = `<div class="section mt-4"><div class="card"><div class="card-body"><b>โหลดข้อมูลไม่สำเร็จ</b><div class="text-muted" style="margin-top:6px;">${esc(c.error.message)}</div>
     <div class="text-muted" style="margin-top:10px;font-size:12px;">ต้องรัน <code>sql/schema_emp_contract.sql</code> ใน Supabase ก่อน</div></div></div></div>`; return; }
   rows = c.data || []; signers = sg.data || []; if (!mc.error && mc.data) mailCfg = mc.data;
@@ -47,7 +57,7 @@ function draw() {
   const list = (tab === "sign" ? mine : rows).filter(r => !q || [who(r), r.name_en, r.position_th, r.position_en, r.emp_code].join(" ").toLowerCase().includes(q));
   pg.innerHTML = `
   <div class="page-header"><div><div class="page-heading">สัญญาจ้างงาน</div>
-    <div class="page-sub">AKR-OHR-FM-006 · สำนักงานกรุงเทพ / พิจิตร · ผู้แทนบริษัทและพยานลงนามออนไลน์ · ไม่รันเลขเอกสาร</div></div>
+    <div class="page-sub">AKR-OHR-FM-006 · สำนักงานกรุงเทพ / พิจิตร · ผู้แทนบริษัท → พยาน → พนักงาน ลงนามออนไลน์ · พนักงานตั้งรหัส 5 หลักไว้ดาวน์โหลดสัญญา</div></div>
     <div class="header-actions">${canWrite() ? `<button class="btn btn-primary" id="ecNew">+ ทำสัญญาจ้าง</button>` : ""}</div></div>
   <div class="section" style="padding-top:12px;padding-bottom:0;"><div class="cp-tabs">
     ${canWrite() ? `<button class="cp-tab${tab === "all" ? " on" : ""}" data-tab="all">สัญญาทั้งหมด (${rows.length})</button>` : ""}
@@ -64,7 +74,7 @@ function draw() {
     ${list.map(r => `<tr><td><b>${esc(who(r))}</b>${r.name_en ? `<div class="text-muted" style="font-size:11.5px;">${esc(r.name_en)}</div>` : ""}</td>
       <td>${esc(r.position_th)}<div class="text-muted" style="font-size:11.5px;">${esc(r.job_level || "")}</div></td><td>${esc(LOC[r.location]?.label || r.location)}</td><td style="white-space:nowrap;">${thLong(r.start_date)}</td>
       <td>${badge(r.status)}${r.status === "rejected" && r.reject_reason ? `<div style="font-size:11.5px;color:var(--red);">${esc(r.reject_reason)}</div>` : ""}</td>
-      <td style="font-size:12px;">${r.signer_id ? `${r.signed_at ? "✓" : "○"} ${esc(nameOf(r.signer_id))}<br>${r.witnessed_at ? "✓" : "○"} พยาน ${esc(nameOf(r.witness_id))}` : `<span class="text-muted">—</span>`}</td>
+      <td style="font-size:12px;">${r.signer_id ? `${r.signed_at ? "✓" : "○"} ${esc(nameOf(r.signer_id))}<br>${r.witnessed_at ? "✓" : "○"} พยาน ${esc(nameOf(r.witness_id))}${r.status === "signed" ? `<br>${empLine(r.id)}` : ""}` : `<span class="text-muted">—</span>`}</td>
       <td style="white-space:nowrap;"><button class="btn btn-sm ${tab === "sign" ? "btn-primary" : "btn-secondary"}" data-open="${r.id}">${tab === "sign" ? "เปิดดู / ลงนาม" : ["draft", "rejected"].includes(r.status) ? "แก้ไข" : "เปิด"}</button></td></tr>`).join("")}</tbody></table>`
     : `<div class="card-body" style="padding:40px;text-align:center;"><div class="empty-title">${tab === "sign" ? "ไม่มีสัญญารอลงนาม" : "ยังไม่มีสัญญา"}</div></div>`}
   </div></div></div>`}<div class="pb-4"></div>`;
@@ -114,8 +124,60 @@ function openContract(r) {
   document.getElementById("modalPortal").appendChild(el);
   const $ = s => el.querySelector(s), close = () => el.remove();
   el.querySelector("[data-x]").onclick = close;
+  let EMP = null;   // ec_emp_get: สถานะ/ลายเซ็นพนักงาน
   const loadSig = async () => { if (!r || (!r.signer && !r.witness)) return;
-    sig = { signer: r.signer ? { name: r.signer.name_th, img: await sigData(r.signer.signature_path) } : null, witness: r.witness ? { name: r.witness.name_th, img: await sigData(r.witness.signature_path) } : null }; preview(); };
+    sig = { signer: r.signer ? { name: r.signer.name_th, img: await sigData(r.signer.signature_path) } : null, witness: r.witness ? { name: r.witness.name_th, img: await sigData(r.witness.signature_path) } : null,
+      employee: EMP?.sig ? { name: who(r), img: EMP.sig } : null }; preview(); };
+  // ---------------------------------------------------------------- แผงพนักงานลงนาม (สถานะ · ลิงก์เซ็น · ลิงก์ดาวน์โหลด · ล้างรหัส)
+  const empUrl = t => `${location.origin}/econtract/emp.html?t=${t}`;
+  const copy = async (txt, msg) => { try { await navigator.clipboard.writeText(txt); toast(msg, "success"); } catch { prompt("คัดลอกข้อความนี้", txt); } };
+  const signMsg = (url, exp) => `เรียน คุณ${(r.name_th || "").trim()}\n\nฝ่ายทรัพยากรบุคคล บริษัท อัครา รีซอร์สเซส ขอเชิญลงนามสัญญาจ้างงานออนไลน์\nตำแหน่ง ${r.position_th || "-"} · เริ่มงาน ${thLong(r.start_date)}\n\n👉 ${url}\n\n1) ยืนยันตัวด้วยเลขบัตรประชาชน 5 ตัวท้าย\n2) อ่านสัญญา แล้วเซ็นชื่อบนหน้าจอ\n3) ตั้งรหัส 5 หลักของคุณเอง ไว้เปิดดาวน์โหลดสัญญาภายหลัง\n\nลิงก์ใช้ได้ถึง ${thLong(String(exp || "").slice(0, 10))} · ใช้เวลาประมาณ 3 นาที · สงสัยสอบถามฝ่ายทรัพยากรบุคคล`;
+  const dlMsg = url => `เรียน คุณ${(r.name_th || "").trim()}\n\nสัญญาจ้างงานฉบับลงนามครบทุกฝ่ายพร้อมแล้ว ดาวน์โหลดเก็บไว้ได้ที่\n👉 ${url}\n\nใส่รหัส 5 หลักที่คุณตั้งไว้ตอนลงนาม · ลืมรหัสแจ้งฝ่ายทรัพยากรบุคคลให้ล้างรหัสได้ · ลิงก์นี้ใช้ได้ตลอด`;
+  const LOGT = { link_new: "สร้างลิงก์เซ็น", link_rotate: "สร้างลิงก์เซ็นใหม่ (ลิงก์เดิมใช้ไม่ได้)", opened: "พนักงานเปิดอ่านสัญญา", signed: "พนักงานลงนาม + ตั้งรหัส",
+    dl_new: "สร้างลิงก์ดาวน์โหลด", dl_rotate: "สร้างลิงก์ดาวน์โหลดใหม่", download: "พนักงานดาวน์โหลด", pin_reset: "ล้างรหัส", pin_set: "พนักงานตั้งรหัสใหม่", unlock: "ปลดล็อก", wrong_id: "ใส่เลขบัตรผิด", wrong_pin: "ใส่รหัสผิด" };
+  const autoFile = async () => {
+    if (!EMP?.sig || EMP.filed || !r.emp_code || !canWrite()) return;
+    EMP.filed = true; const { fileInBackground } = await import("./annual-folder.js"); fileInBackground(`ec:${r.id}`, toast);
+  };
+  const empPanel = async (reload = true) => {
+    const box = $("#ecEmpBox"); if (!box) return;
+    if (reload) { const { data, error } = await supabase.rpc("ec_emp_get", { p_id: r.id }); if (error) { box.innerHTML = `<div style="color:var(--red);font-size:12px;">${esc(error.message)}</div>`; return; }
+      const had = !!EMP?.sig; EMP = data; empSt[r.id] = data.state; if (data.sig && !had) loadSig(); autoFile(); }
+    const s = EMP.state || {}, signed = s.stage === "signed", noId = !(r.id_last5 || r.id_card);
+    const steps = [["ส่งลิงก์", s.link_at || signed], ["เปิดอ่าน", s.opened_at || signed], ["ลงนาม + ตั้งรหัส", signed], ["ส่งลิงก์โหลด", s.dl], ["ดาวน์โหลด", s.dl_count]];
+    const cur = steps.findIndex(x => !x[1]);
+    box.innerHTML = `<div class="ece-steps">${steps.map(([t, ok], i) => `<div class="${ok ? "ok" : i === cur ? "on" : ""}"><i>${ok ? "✓" : i + 1}</i><span>${t}</span></div>`).join("")}</div>
+      ${EMP.locked ? `<div class="ece-warn">🔒 ใส่เลข/รหัสผิดหลายครั้ง ล็อกอยู่ ${EMP.locked} นาที <button class="btn btn-sm btn-secondary" data-e="unlock">ปลดล็อก</button></div>` : ""}
+      ${!signed ? (noId ? `<div class="ece-warn">ใส่เลขบัตรประชาชนในสัญญาก่อน — พนักงานใช้ 5 ตัวท้ายยืนยันตัว</div>`
+        : EMP.sign_token && !s.expired ? `<div class="ece-link"><input class="form-control" readonly value="${esc(empUrl(EMP.sign_token))}"><button class="btn btn-sm btn-primary" data-e="msg">คัดลอกข้อความ LINE</button><button class="btn btn-sm btn-secondary" data-e="url">คัดลอกลิงก์</button></div>
+          <div class="ece-meta">${s.opened_at ? `◔ พนักงานเปิดอ่านแล้ว ${esc(thDT(s.opened_at))} · ยังไม่ได้ลงนาม` : "ยังไม่ได้เปิด"} · ลิงก์ใช้ได้ถึง ${esc(thLong(String(s.link_exp || "").slice(0, 10)))} · <a href="#" data-e="rotate">สร้างลิงก์ใหม่</a></div>`
+        : `${s.expired ? `<div class="ece-warn">ลิงก์เดิมหมดอายุแล้ว</div>` : ""}<button class="btn btn-primary btn-sm" data-e="new">✍️ สร้างลิงก์ให้พนักงานเซ็น</button>
+          <div class="ece-meta">พนักงานยืนยันตัวด้วยเลขบัตร 5 ตัวท้าย อ่าน เซ็น แล้วตั้งรหัส 5 หลักเอง · ลิงก์ใช้ได้ 14 วัน</div>`)
+      : `<div class="ece-ok">✓ พนักงานลงนามแล้ว ${esc(thDT(s.signed_at))}${s.pin ? "" : " · <b>รหัสถูกล้าง</b> รอพนักงานตั้งใหม่"}${EMP.filed ? " · 📁 อยู่ในแฟ้มพนักงานแล้ว" : r.emp_code ? "" : " · ใส่รหัสพนักงานด้านล่างเพื่อเก็บเข้าแฟ้ม"}</div>
+        ${EMP.dl_token ? `<div class="ece-link"><input class="form-control" readonly value="${esc(empUrl(EMP.dl_token))}"><button class="btn btn-sm btn-primary" data-e="dlmsg">คัดลอกข้อความ LINE</button><button class="btn btn-sm btn-secondary" data-e="dlurl">คัดลอกลิงก์</button></div>
+          <div class="ece-meta">${s.dl_count ? `ดาวน์โหลดแล้ว ${s.dl_count} ครั้ง · ล่าสุด ${esc(thDT(s.last_dl))}` : "ยังไม่ได้ดาวน์โหลด"} · <a href="#" data-e="reset">พนักงานลืมรหัส → ล้างรหัส</a> · <a href="#" data-e="dlrotate">สร้างลิงก์ใหม่</a></div>`
+        : `<button class="btn btn-primary btn-sm" data-e="dlnew">📥 สร้างลิงก์ดาวน์โหลดให้พนักงาน</button><div class="ece-meta">พนักงานเปิดด้วยรหัส 5 หลักที่ตั้งไว้ · ลิงก์ใช้ได้ตลอด</div>`}`}
+      ${EMP.log?.length ? `<details class="ece-log"><summary>ประวัติ (${EMP.log.length})</summary>${EMP.log.map(x => `<div><span>${esc(thDT(x.at))}</span>${esc(LOGT[x.action] || x.action)}${x.who && x.who !== "พนักงาน" ? ` · ${esc(x.who)}` : ""}</div>`).join("")}</details>` : ""}`;
+    box.querySelectorAll("[data-e]").forEach(b => b.onclick = async ev => { ev.preventDefault();
+      const k = b.dataset.e;
+      try {
+        if (k === "url") return copy(empUrl(EMP.sign_token), "คัดลอกลิงก์แล้ว");
+        if (k === "msg") return copy(signMsg(empUrl(EMP.sign_token), s.link_exp), "คัดลอกข้อความแล้ว — วางใน LINE / SMS ได้เลย");
+        if (k === "dlurl") return copy(empUrl(EMP.dl_token), "คัดลอกลิงก์แล้ว");
+        if (k === "dlmsg") return copy(dlMsg(empUrl(EMP.dl_token)), "คัดลอกข้อความแล้ว — วางใน LINE / SMS ได้เลย");
+        if (k === "rotate" && !confirm("สร้างลิงก์ใหม่? ลิงก์เดิมที่ส่งไปจะใช้ไม่ได้ทันที")) return;
+        if (k === "dlrotate" && !confirm("สร้างลิงก์ดาวน์โหลดใหม่? ลิงก์เดิมจะใช้ไม่ได้ (รหัสของพนักงานยังเหมือนเดิม)")) return;
+        if (k === "reset" && !confirm("ล้างรหัสของพนักงาน? เมื่อพนักงานเปิดลิงก์ดาวน์โหลด ระบบจะให้ยืนยันเลขบัตร 5 ตัวท้ายแล้วตั้งรหัสใหม่")) return;
+        const fn = { new: "ec_emp_link", rotate: "ec_emp_link", dlnew: "ec_emp_dl_link", dlrotate: "ec_emp_dl_link", reset: "ec_emp_pin_reset", unlock: "ec_emp_unlock" }[k];
+        const { data, error } = await supabase.rpc(fn, { p_id: r.id, ...(k.includes("rotate") ? { p_rotate: true } : {}) }); if (error) throw error;
+        await empPanel();
+        if (k === "new" || k === "rotate") copy(signMsg(empUrl(data.token), data.exp), "สร้างลิงก์แล้ว · คัดลอกข้อความไว้แล้ว — วางใน LINE / SMS ได้เลย");
+        else if (k === "dlnew" || k === "dlrotate") copy(dlMsg(empUrl(data.token)), "สร้างลิงก์แล้ว · คัดลอกข้อความไว้แล้ว — วางใน LINE / SMS ได้เลย");
+        else toast(k === "reset" ? "ล้างรหัสแล้ว — ส่งลิงก์ดาวน์โหลดเดิมให้พนักงานตั้งรหัสใหม่" : "ปลดล็อกแล้ว", "success");
+        draw();
+      } catch (er) { toast(er.message, "error"); }
+    });
+  };
   const html = (forPrint = false) => contractHTML(d, { idFull: idFull || undefined, sig, logo: new URL("/assets/logo.png", location.href).href,
     draft: forPrint && r?.status === "signed" ? "" : r?.status === "signed" ? "" : r?.status === "pending" ? "รอลงนาม" : "ร่าง" });
   const preview = () => { $("#ecFrame").srcdoc = html(); };
@@ -150,7 +212,8 @@ function openContract(r) {
       <div class="lt-hint">ทดลองงาน 119 วัน: ว่าง = ${d.start_date ? thLong(probationEnd(d.start_date)) : "คำนวณจากวันเริ่มงาน"} (วันที่ 119 นับวันเริ่มงานเป็นวันที่ 1)</div>`}
       ${r?.status === "signed" || r?.status === "pending" ? `<div class="lt-sub">การลงนาม</div><div style="font-size:13px;margin-top:6px;">${r.signed_at ? "✓" : "○"} ผู้แทนบริษัท: ${esc(nameOf(r.signer_id))}${r.signed_at ? ` · ${new Date(r.signed_at).toLocaleString("th-TH", { dateStyle: "medium", timeStyle: "short" })}` : ""}<br>
         ${r.witnessed_at ? "✓" : "○"} พยาน: ${esc(nameOf(r.witness_id))}${r.witnessed_at ? ` · ${new Date(r.witnessed_at).toLocaleString("th-TH", { dateStyle: "medium", timeStyle: "short" })}` : ""}</div>` : ""}
-      ${r ? `<label class="lt-f"><span>รหัสพนักงาน (ใส่เมื่อมีรหัสแล้ว)</span><input class="form-control" id="ecEmp" value="${esc(r.emp_code || "")}" ${canWrite() ? "" : "disabled"}></label>` : ""}`;
+      ${r?.status === "signed" ? `<div class="lt-sub">พนักงานลงนามออนไลน์</div><div id="ecEmpBox" class="ece"><div class="text-muted" style="font-size:12px;">กำลังโหลด…</div></div>` : ""}
+      ${r ? `<label class="lt-f"><span>รหัสพนักงาน (ใส่เมื่อมีรหัสแล้ว${r.status === "signed" ? " — สัญญาที่พนักงานเซ็นแล้วจะเข้าแฟ้มพนักงานเอง" : ""})</span><input class="form-control" id="ecEmp" value="${esc(r.emp_code || "")}" ${canWrite() ? "" : "disabled"}></label>` : ""}`;
     el.querySelectorAll("[data-k]").forEach(i => i.oninput = i.onchange = () => { d[i.dataset.k] = i.value; if (["location", "start_date"].includes(i.dataset.k)) { form(); } preview(); });
     $("#ecNoProb")?.addEventListener("change", e => { d.no_probation = e.target.checked; form(); preview(); });
     $("#ecId").oninput = e => { idFull = e.target.value.replace(/\D/g, "").slice(0, 13); const p = e.target.selectionStart; form(); preview(); const n = $("#ecId"); n.focus(); n.setSelectionRange(p, p); };
@@ -158,7 +221,8 @@ function openContract(r) {
       const file = e.target.files[0]; if (!file) return; e.target.value = ""; const st = $("#ecOcr"); st.textContent = "กำลังโหลดตัวอ่านภาพ… (ครั้งแรกประมาณ 10–20 วินาที)";
       try { ocrDone(await readIdCard(file, t => { $("#ecOcr").textContent = `กำลังอ่าน · ${t}`; })); } catch (er) { st.textContent = "อ่านไม่สำเร็จ: " + er.message + " — กรอกเองได้"; }
     });
-    $("#ecEmp")?.addEventListener("change", async e => { const { error } = await supabase.from("emp_contracts").update({ emp_code: e.target.value.trim() || null }).eq("id", r.id); if (error) toast(error.message, "error"); else { r.emp_code = e.target.value.trim() || null; toast("บันทึกรหัสพนักงานแล้ว", "success"); } });
+    $("#ecEmp")?.addEventListener("change", async e => { const { error } = await supabase.from("emp_contracts").update({ emp_code: e.target.value.trim() || null }).eq("id", r.id); if (error) toast(error.message, "error"); else { r.emp_code = e.target.value.trim() || null; toast("บันทึกรหัสพนักงานแล้ว", "success"); autoFile(); } });
+    empPanel(!EMP);
   };
   // ผลอ่านบัตร → ใส่ช่อง (ทับเฉพาะช่องที่อ่านได้) · ยังไม่ครบ → ปุ่มลากกรอบเอง
   let lastPage = null;
@@ -230,7 +294,7 @@ function openContract(r) {
       ${canPair ? "" : `<span style="font-size:12px;color:var(--red);max-width:260px;line-height:1.35;">${esc(noPair)}</span>`}
       <button class="btn btn-primary" data-submit ${canPair ? "" : "disabled"}>ส่งลงนาม</button>`
     : myTurn ? `<button class="btn btn-danger" data-reject style="margin-right:auto;">ส่งกลับแก้ไข</button><button class="btn btn-primary" data-sign>✓ ลงนาม${r.signer_id === me && !r.signed_at ? "ในนามบริษัท" : "เป็นพยาน"}</button>`
-    : st === "signed" && canWrite() ? `<button class="btn btn-danger" data-cancel style="margin-right:auto;">ยกเลิกสัญญา</button><span class="text-muted" style="font-size:12.5px;">ใส่เลขบัตรเต็มด้านซ้ายก่อนพิมพ์ฉบับจริง</span><button class="btn btn-primary" data-print>พิมพ์ฉบับลงนาม / PDF</button>`
+    : st === "signed" && canWrite() ? `<button class="btn btn-danger" data-cancel style="margin-right:auto;">ยกเลิกสัญญา</button><span class="text-muted" style="font-size:12.5px;">ใส่เลขบัตรเต็มด้านซ้ายก่อนพิมพ์ · ลิงก์ให้พนักงานเซ็นอยู่ด้านซ้าย</span><button class="btn btn-primary" data-print>พิมพ์ฉบับลงนาม / PDF</button>`
     : st === "pending" && canWrite() ? `<span class="text-muted" style="margin-right:auto;">รอ ${[!r.signed_at && nameOf(r.signer_id), !r.witnessed_at && "พยาน " + nameOf(r.witness_id)].filter(Boolean).join(" และ ")} ลงนาม</span>
       <button class="btn btn-secondary" data-resend>ส่งอีเมลเตือน</button><button class="btn btn-danger" data-cancel>ยกเลิกสัญญา</button>`
     : `<button class="btn btn-secondary" data-x2>ปิด</button>`;

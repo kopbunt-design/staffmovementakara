@@ -1398,6 +1398,11 @@ import annual  # noqa: E402
 FUNCS.update(annual.FUNCS)
 PUBLIC |= annual.PUBLIC
 
+# ================================================================================ สัญญาจ้าง · พนักงานเซ็นออนไลน์ + ดาวน์โหลดด้วยรหัส (econtract.py)
+import econtract  # noqa: E402
+FUNCS.update(econtract.FUNCS)
+PUBLIC |= econtract.PUBLIC
+
 # ================================================================================ Akara Work · ติดตามงานทีม (work.py)
 import work  # noqa: E402
 FUNCS.update(work.FUNCS)

@@ -201,7 +201,7 @@ export async function notify(title, detail = "", opts = {}) {
 }
 
 // แจ้งเตือนที่ลิงก์ไปเว็บย่อยที่มีสิทธิ์แยก (เช่น HR Self-Service) เห็นเฉพาะคนที่มีสิทธิ์หน้านั้น
-const NOTIF_PERM = [["/connect/", "page.annual"], ["/work/", "page.work"]];
+const NOTIF_PERM = [["/connect/", "page.annual"], ["/work/", "page.work"], ["/?econtract=", "data.empcontract.write"]];
 const notifVisible = n => NOTIF_PERM.every(([pre, perm]) => !String(n.link || "").startsWith(pre) || can(perm));
 async function loadNotifications() {
   const [{ data }] = await Promise.all([supabase.from("notifications").select("*").order("created_at", { ascending:false }).limit(80), permsReady]);

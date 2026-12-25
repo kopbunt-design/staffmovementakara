@@ -26,6 +26,11 @@ const CATS = [
     ic: '<rect x="4" y="2" width="16" height="20" rx="2"/><path d="M8 6h8M8 10h8M8 14h4M14 18h2"/>' },
   { k: "aia", t: "ประกันกลุ่ม AIA", s: "HR สแกนใบเปลี่ยนผู้รับผลประโยชน์แล้วแนบ", c: "c-aia",
     ic: '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/><path d="m9 12 2 2 4-4"/>' },
+  // แฟ้มประวัติ + สัญญาจ้าง (user 2026-12-24) · สัญญาจ้างมีเงินเดือน → field.salary.read · ฉบับที่พนักงานเซ็นออนไลน์เข้าแฟ้มเอง
+  { k: "profile", g: "person", t: "แฟ้มประวัติพนักงาน", s: "ใบสมัคร · สำเนาบัตร · ทะเบียนบ้าน · วุฒิการศึกษา · ใบผ่านงาน", c: "c-profile", ph: "เช่น ใบสมัครงาน + สำเนาวุฒิ ป.ตรี",
+    ic: '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="11" r="2.5"/><path d="M5.5 17a3.5 3.5 0 0 1 7 0M14 9h4M14 13h4"/>' },
+  { k: "contract", g: "person", t: "สัญญาจ้างงาน", s: "AKR-OHR-FM-006 · ฉบับที่พนักงานเซ็นออนไลน์เข้าแฟ้มเอง · มีเงินเดือน เห็นเฉพาะผู้มีสิทธิ์", c: "c-contract", ph: "เช่น สัญญาจ้างฉบับสแกน (ก่อนใช้ระบบ)",
+    ic: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6M8 13h8M8 17c1.5-2 2.5-2 3.5 0s2 1 3-1"/>' },
   // เอกสารบุคคล — HR แนบเอง (user 2026-12-03) · หนังสือเตือนต้องมีสิทธิ์หมวดวินัย · PAF ต้องเห็นเงินเดือน (เซิร์ฟเวอร์กรองให้)
   { k: "memo", g: "person", t: "บันทึก", s: "บันทึกข้อความ · บันทึกการสนทนา · บันทึกเหตุการณ์", c: "c-memo", ph: "เช่น บันทึกการตักเตือนด้วยวาจา",
     ic: '<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/>' },
@@ -79,7 +84,7 @@ function draw() {
       ${L.missing_total && L.can_write ? `<button class="btn btn-p" id="efAll">${svg(I.spark)} เก็บ PDF ที่ค้าง (${L.missing_total})</button>` : ""}</div>
     <div class="ef-kpis">${GROUPS.map(([g, gt]) => { const cs = visible(L.cats).filter(c => grp(c) === g); return cs.length ? `<div class="ef-kg card">
         <div class="ef-kgh"><b>${gt}</b><span>${cs.reduce((t, c) => t + tot(c.k), 0).toLocaleString()} ไฟล์</span></div>
-        <div class="ef-kgr" style="grid-template-columns:repeat(${cs.length},minmax(0,1fr))">${cs.map(c => `<div class="ef-kpi ${c.c}"><div class="ef-ic">${svg(c.ic)}</div>
+        <div class="ef-kgr" style="grid-template-columns:repeat(${cs.length > 4 ? 3 : cs.length},minmax(0,1fr))">${cs.map(c => `<div class="ef-kpi ${c.c}"><div class="ef-ic">${svg(c.ic)}</div>
           <div><div class="v">${tot(c.k).toLocaleString()}</div><div class="l">${esc(c.t)}</div></div></div>`).join("")}</div></div>` : ""; }).join("")}</div>
     <div class="ef-wrap ${S.emp ? "has-emp" : ""}">
       <aside class="ef-list card">
@@ -96,7 +101,7 @@ function draw() {
   $("#efAll")?.addEventListener("click", fileAll);
 }
 const emptyMain = () => `<div class="ef-empty card">${svg(I.folder)}<b>เลือกพนักงานทางซ้ายเพื่อเปิดแฟ้ม</b>
-  <span>เอกสารประจำปี 4 หมวด + เอกสารบุคคล (บันทึก · หนังสือเตือน · PAF · อื่น ๆ) — PDF ฟอร์มที่รับเรื่องแล้วเข้าแฟ้มเอง</span></div>`;
+  <span>เอกสารประจำปี 4 หมวด + เอกสารบุคคล (ประวัติ · สัญญาจ้าง · บันทึก · หนังสือเตือน · PAF · อื่น ๆ) — PDF ฟอร์มที่รับเรื่องแล้วเข้าแฟ้มเอง</span></div>`;
 function drawRows() {
   const rows = people();
   $("#efRows").innerHTML = rows.slice(0, 400).map(p => `<button class="ef-row ${S.emp === p.code ? "on" : ""}" data-c="${esc(p.code)}">
@@ -137,7 +142,7 @@ function drawEmp() {
       <div class="t"><b>${esc(e.name)}</b><span>${esc(e.code)} · ${esc(e.position || "")}${e.dept ? ` · ${esc(e.dept)}` : ""}</span></div>
       <div class="ef-tot"><b>${d.items.length}</b><span>ไฟล์ทั้งแฟ้ม</span></div></div>
     ${GROUPS.map(([g, gt]) => { const cs = visible(d.cats).filter(x => grp(x) === g); return cs.length ? `<div class="ef-gl">${gt}</div>
-      <div class="ef-cats" style="grid-template-columns:repeat(${Math.max(cs.length, 2)},minmax(0,1fr))">${cs.map(x => `<button class="ef-cat ${x.c} ${x.k === S.cat ? "on" : ""}" data-k="${x.k}">
+      <div class="ef-cats" style="grid-template-columns:repeat(${cs.length > 4 ? 3 : Math.max(cs.length, 2)},minmax(0,1fr))">${cs.map(x => `<button class="ef-cat ${x.c} ${x.k === S.cat ? "on" : ""}" data-k="${x.k}">
         <span class="ef-ic">${svg(x.ic)}</span><span class="t"><b>${esc(x.t)}</b><span>${count(x.k)} ไฟล์${d.missing.some(m => m.cat === x.k) ? ` · <em>ค้าง PDF</em>` : ""}</span></span></button>`).join("")}</div>` : ""; }).join("")}
     <div class="card ef-body ${c.c}">
       <div class="ef-bh"><div><b>${esc(c.t)}</b><span>${esc(c.s)}</span></div>
@@ -147,7 +152,7 @@ function drawEmp() {
           ${w ? `<button class="btn btn-sm btn-p" data-file="${esc(m.src)}">เก็บ PDF</button>` : ""}</div>`).join("")}
       ${(d.waiting || []).filter(x => x.cat === S.cat).map(x => `<div class="ef-pend ef-wait"><span class="ef-ic sm">${svg('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>')}</span><div class="t"><b>คำขอ #${x.id} · ${esc(x.title)}</b>
           <span>${esc(x.status)} — PDF ฉบับสมบูรณ์จะเข้าแฟ้มเองเมื่อกรรมการลงนาม</span></div></div>`).join("")}
-      ${forms.length ? group("แบบฟอร์มที่รับเรื่องแล้ว", forms) : ""}
+      ${forms.length ? group(S.cat === "contract" ? "สัญญาที่เซ็นครบทุกฝ่าย (ออนไลน์)" : "แบบฟอร์มที่รับเรื่องแล้ว", forms) : ""}
       ${emp.length ? group(`หลักฐานที่พนักงานแนบ (${emp.length})`, emp) : ""}
       ${hr.length ? group(ANNUAL.has(S.cat) ? "HR แนบเพิ่ม" : `เอกสาร ${hr.length} ฉบับ · เรียงตามวันที่เอกสาร`, hr) : ""}
       ${!its.length && !miss.length ? `<div class="ef-none">${svg(c.ic)}<b>ยังไม่มีเอกสารในหมวดนี้</b>
@@ -171,7 +176,7 @@ function group(title, list) {
 function fileCard(x) {
   const pdf = /pdf/.test(x.ctype || ""), img = /^image\//.test(x.ctype || "");
   const sub = x.kind === "emp" ? (LY[x.item]?.label || x.item || "") : x.note || "";
-  const ST = { accepted: "รับเรื่องแล้ว", "accepted+sign": "รับเรื่อง · HR ลงนามแล้ว", approved: "กรรมการอนุมัติแล้ว" };
+  const ST = { accepted: "รับเรื่องแล้ว", "accepted+sign": "รับเรื่อง · HR ลงนามแล้ว", approved: "กรรมการอนุมัติแล้ว", emp_signed: "พนักงานเซ็นออนไลน์แล้ว" };
   const ver = x.ver === "new" ? `<em class="bd ef-new">ฉบับล่าสุด</em>` : x.ver === "old" ? `<em class="bd n">ฉบับเดิม</em>` : "";
   const who = `<span class="ef-tags">${ver}${x.kind === "form" ? `<em class="bd g">${esc(ST[x.state] || "จากฟอร์มออนไลน์")}</em>` : x.kind === "emp" ? `<em class="bd n">พนักงานแนบ</em>` : `<em class="bd p">HR แนบ · ${esc(x.by || "")}</em>`}</span>`;
   return `<div class="ef-file ${x.ver === "old" ? "old" : ""}">

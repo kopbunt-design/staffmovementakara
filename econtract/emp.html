@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#1D2B4F">
+<title>สัญญาจ้างงานออนไลน์ · Akara Resources</title>
+<link rel="icon" href="/assets/logo.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&family=Noto+Sans+Thai:wght@600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/connect/pc.css?v=1">
+<link rel="stylesheet" href="/econtract/emp.css?v=1">
+</head>
+<body>
+<!--
+  พนักงานลงนามสัญญาจ้างงานออนไลน์ + ดาวน์โหลดฉบับลงนามครบ (user 2026-12-24) — ไม่ต้อง login
+  /econtract/emp.html?t=<token> · ลิงก์เซ็น (ครั้งเดียว 14 วัน) หรือ ลิงก์ดาวน์โหลด (ถาวร ต้องใช้รหัส 5 หลักที่พนักงานตั้งเอง)
+  HR คัดลอกลิงก์จากหน้าสัญญาจ้างงานไปส่งทาง LINE/SMS · rpc ec_emp_* (azure-app/econtract.py) · ห้าม import js/app.js
+-->
+<header class="pc-top"><div class="pc-brand"><span class="pc-a">A</span><span>AKARA <b>HR</b> · สัญญาจ้างงานออนไลน์</span></div>
+  <div class="ee-lock" title="การเชื่อมต่อเข้ารหัส">🔒 ปลอดภัย</div></header>
+<main class="ee-main" id="app"><div class="ee-load"><span class="pc-spin"></span> กำลังเปิดสัญญา…</div></main>
+<div class="pc-foot">บริษัท อัครา รีซอร์สเซส จำกัด (มหาชน) · ฝ่ายทรัพยากรบุคคล</div>
+<div class="ee-toasts" id="eeToasts"></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script type="module" src="/econtract/emp.js?v=1"></script>
+</body>
+</html>

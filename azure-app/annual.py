@@ -881,9 +881,10 @@ def af_log_list(r, p_limit=300):
 
 # ---------------------------------------------------------------- แฟ้มพนักงาน (หน้า /docs #/folders · user 2026-12-03)
 # ฟอร์มที่ HR รับเรื่องแล้ว → PDF (สร้างในเบราว์เซอร์ของ HR ด้วย js/annual-folder.js แล้วส่งมาเก็บ) แยก 4 หมวดต่อพนักงาน
-FOLDER_CATS = ("pvd", "benef", "tax", "aia", "memo", "warn", "paf", "other")    # 4 หลัง = เอกสารบุคคล HR แนบเอง (user 2026-12-03)
+FOLDER_CATS = ("pvd", "benef", "tax", "aia", "profile", "contract", "memo", "warn", "paf", "other")    # profile ลงไป = เอกสารบุคคล (user 2026-12-03 · profile/contract 2026-12-25)
 # หมวดลับ: หนังสือเตือน = วินัย (สิทธิ์เดียวกับสารบรรณหมวดวินัย) · PAF มีเงินเดือน → ต้องเห็นเงินเดือน
-FOLDER_PERM = {"warn": "doc.cat.discipline", "paf": "field.salary.read"}
+# สัญญาจ้างมีเงินเดือน → ต้องเห็นเงินเดือน (user 2026-12-25)
+FOLDER_PERM = {"warn": "doc.cat.discipline", "paf": "field.salary.read", "contract": "field.salary.read"}
 AF_CAT = {"benef_co": "benef", "ly01": "tax"}
 FUND_FILED = ("approved", "sent")      # PVD เข้าแฟ้มเฉพาะฉบับสมบูรณ์ที่กรรมการลงนามแล้ว (user 2026-12-03)
 FUND_WAIT = ("accepted", "received", "pending_approval")   # รับเรื่องแล้วแต่ยังไม่สมบูรณ์ → แสดงว่ารอกรรมการ ไม่ทำ PDF
@@ -930,7 +931,20 @@ def _sources(r, code=None):
                     "emp_code": x["emp_code"].strip().upper(), "cat": "pvd",
                     "title": "กองทุนสำรองเลี้ยงชีพ (FM-020) · " + (" + ".join(names.get(q, q) for q in reqs) or "คำขอ"),
                     "at": str(x["submitted_at"]), "cycle": None})
+    # สัญญาจ้างที่พนักงานลงนามออนไลน์ครบแล้ว + มีรหัสพนักงาน (econtract.py · user 2026-12-25)
+    import econtract
+    for x in econtract.signed_rows(r, code):
+        sd = str(x.get("start_date") or "")[:10]
+        out.append({"src": f"ec:{x['id']}", "state": "emp_signed", "emp_code": x["emp_code"].strip().upper(), "cat": "contract",
+                    "title": f"สัญญาจ้างงาน · {x.get('position_th') or ''}" + (f" (เริ่ม {_thd(sd)})" if sd else ""),
+                    "at": str(x["signed_at"]), "cycle": None})
     return out
+
+
+def _thd(iso):
+    m = ["ม.ค.", "ก.พ.", "มี.ค.", "เม.ย.", "พ.ค.", "มิ.ย.", "ก.ค.", "ส.ค.", "ก.ย.", "ต.ค.", "พ.ย.", "ธ.ค."]
+    y, mo, d = (int(v) for v in iso.split("-"))
+    return f"{d} {m[mo - 1]} {y + 543}"
 
 
 def _waiting(r, code):
@@ -951,7 +965,8 @@ def _missing(r, code=None):
     """ฟอร์มที่รับเรื่องแล้วแต่ยังไม่มี PDF ในแฟ้ม หรือ PDF ที่เก็บไว้เป็นสถานะเก่า (เช่น เก็บตอนรับเรื่อง แล้วกรรมการอนุมัติภายหลัง)"""
     w, a = ("AND emp_code = ?", [code]) if code else ("", [])
     have = {(x["src"], x["state"]) for x in r.rows(None, f"SELECT src, state FROM dbo.af_folder WHERE kind = N'form' AND ISNULL(ver, 1) >= ? {w}", RENDER_V, *a)}
-    return [x for x in _sources(r, code) if (x["src"], x["state"]) not in have]
+    ok = set(_cats(r))
+    return [x for x in _sources(r, code) if (x["src"], x["state"]) not in have and x["cat"] in ok]
 
 
 @fn
@@ -1036,8 +1051,9 @@ def _sig_data(path):
 @fn
 def af_folder_src(r, p_src):
     """ข้อมูลสำหรับวาดฟอร์มเป็น PDF (ลายเซ็นกรรมการ/พยานส่งเป็น data URL — คนเปิดแฟ้มอาจไม่มีสิทธิ์อ่าน letter-assets)"""
-    _fview(r)
     kind, _, sid = _s(p_src, 40).partition(":")
+    if not (kind == "ec" and r.has_perm("data.empcontract.write")):    # คนทำสัญญาเก็บสัญญาที่ตัวเองดูแลเข้าแฟ้มได้
+        _fview(r)
     if kind == "af":
         s = r.rows(None, "SELECT * FROM dbo.af_submissions WHERE id = ?", int(sid))
         if not s or s[0]["form"] not in AF_CAT:
@@ -1055,6 +1071,15 @@ def af_folder_src(r, p_src):
                if k in ("id", "form_type", "emp_code", "emp_name", "department", "status", "submitted_at", "approved_at", "witnessed_at")}
         sub.update({"payload": _j(s.get("payload")) or {}, "committee": c or None, "witness": w or None})
         return {"kind": "fund", "sub": sub, "committee_sig": _sig_data(c.get("signature_path")), "witness_sig": _sig_data(w.get("signature_path"))}
+    if kind == "ec":
+        if not r.has_perm("data.empcontract.write"):
+            _cat_ok(r, "contract")
+        import econtract
+        c = r.row("emp_contracts", "id = ?", int(sid))
+        e = econtract.emp_row(r, int(sid))
+        if not c or not e or not e.get("signed_at"):
+            raise E("พนักงานยังไม่ได้ลงนามสัญญานี้")
+        return {"kind": "ec", "doc": econtract.doc_data(r, c, e, full_id=True)}
     raise E("แหล่งข้อมูลไม่ถูกต้อง")
 
 
@@ -1084,13 +1109,16 @@ def _b64(p_data, limit):
 def af_folder_put_form(r, p_src, p_data):
     """เก็บ PDF ของฟอร์มที่รับเรื่องแล้ว — ทุกฉบับ/ทุกสถานะเก็บไว้ (ฉบับก่อนหน้าไม่ลบ)
     กรรมการกองทุนที่กดอนุมัติก็เก็บได้ (เก็บได้เฉพาะฟอร์มที่รับเรื่องแล้ว และเนื้อหาวาดจากข้อมูลในระบบ)"""
-    if not r.has_perm("data.fundforms.approve"):
+    src = _s(p_src, 40)
+    ec_maker = bool(src and src.startswith("ec:") and r.has_perm("data.empcontract.write"))
+    if not (r.has_perm("data.fundforms.approve") or ec_maker):
         _fwrite(r)
     ensure(r)
-    src = _s(p_src, 40)
     cur = next((x for x in _sources(r) if x["src"] == src), None) if src else None
     if not cur:
         raise E("ฟอร์มนี้ยังไม่ได้รับเรื่อง — เก็บเข้าแฟ้มไม่ได้")
+    if not ec_maker:
+        _cat_ok(r, cur["cat"])
     data = _b64(p_data, 25 * 1048576)
     if data[:4] != b"%PDF":
         raise E("ไม่ใช่ไฟล์ PDF")

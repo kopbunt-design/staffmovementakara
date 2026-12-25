@@ -1274,3 +1274,17 @@ thead .cp-sticky{z-index:3}
 .dck-g table{width:100%;border-collapse:collapse;font-size:12.5px}.dck-g td{padding:5px 6px;border-top:1px solid #f1f5f9;vertical-align:top}
 .dck-g td:first-child{white-space:nowrap;width:1%}.dck-g td:last-child{white-space:nowrap;text-align:right;width:1%}
 .dck-g button{border:1px solid var(--border);background:#fff;border-radius:6px;padding:2px 8px;font-size:12px;cursor:pointer;margin-left:4px}.dck-g button:hover{border-color:var(--blue)}
+/* สัญญาจ้างงาน — แผงพนักงานลงนามออนไลน์ (js/emp-contract.js · 2026-12-24) */
+.ece{background:linear-gradient(180deg,#F7F9FE,#fff);border:1px solid var(--border);border-radius:12px;padding:12px;margin-top:6px;display:flex;flex-direction:column;gap:8px;font-size:12.5px}
+.ece-steps{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px}
+.ece-steps div{display:flex;flex-direction:column;align-items:center;gap:3px;text-align:center;color:var(--muted);font-size:10.5px;line-height:1.25;position:relative}
+.ece-steps div:not(:first-child)::before{content:"";position:absolute;top:10px;right:50%;width:100%;height:2px;background:var(--border);z-index:0}
+.ece-steps div.ok:not(:first-child)::before,.ece-steps div.on:not(:first-child)::before{background:#C9A13B}
+.ece-steps i{font-style:normal;width:21px;height:21px;border-radius:50%;display:grid;place-items:center;background:#fff;border:1.5px solid var(--border);font-size:10.5px;z-index:1;font-weight:700}
+.ece-steps .ok i{background:#C9A13B;border-color:#C9A13B;color:#1D2B4F}.ece-steps .ok{color:var(--navy)}
+.ece-steps .on i{border-color:var(--navy);color:var(--navy);box-shadow:0 0 0 3px rgba(29,43,79,.12)}.ece-steps .on{color:var(--navy);font-weight:600}
+.ece-link{display:flex;gap:6px;align-items:center}.ece-link input{flex:1;min-width:0;font-size:11.5px;color:var(--muted);background:#fff}
+.ece-meta{color:var(--muted);font-size:11.5px;line-height:1.5}.ece-meta a{color:var(--blue)}
+.ece-warn{background:#FEF3C7;color:#92400E;border-radius:8px;padding:7px 10px;display:flex;gap:8px;align-items:center;justify-content:space-between}
+.ece-ok{background:#E3F5EC;color:#0F6B49;border-radius:8px;padding:7px 10px}
+.ece-log summary{cursor:pointer;color:var(--muted);font-size:11.5px}.ece-log div{font-size:11.5px;padding:3px 0;border-top:1px dashed var(--border)}.ece-log span{color:var(--muted);margin-right:8px}

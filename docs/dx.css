@@ -195,6 +195,8 @@
 .bd.ef-new{background:#FFF4CC;color:#8A5A00}
 .ef-file.old{background:#FAFBFC}.ef-file.old .ef-th{opacity:.6}.ef-file.old .t b{color:var(--ink2)}
 /* แฟ้มพนักงาน v3 — เอกสารบุคคล + KPI แบ่งกลุ่ม */
+.c-profile{--c:#0F766E;--c50:#E9FBF7;--c2:#8FDCCB}
+.c-contract{--c:#1D2B4F;--c50:#EEF2FA;--c2:#B5A16A}
 .c-memo{--c:#4338CA;--c50:#EEF0FF;--c2:#A5ACF2}
 .c-warn{--c:#C4320A;--c50:#FFF1EB;--c2:#F7A985}
 .c-paf{--c:#6D28D9;--c50:#F3F0FF;--c2:#C4B0F5}
