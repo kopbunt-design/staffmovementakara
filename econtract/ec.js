@@ -1,7 +1,7 @@
 // ============================================================================
 // Akara Contract — สัญญาจ้างงาน AKR-OHR-FM-006 เว็บแยก /econtract (user 2026-12-25; เดิมหน้า empcontract ในระบบ HR)
 //   #/overview  สิ่งที่ต้องทำต่อ (ขั้นต่อไปของทุกสัญญา + ปุ่มลัด) · #/list ทั้งหมด · #/sign รอฉันลงนาม
-//   #/employee  ให้พนักงานเซ็น (ลิงก์ LINE / แท็บเล็ต) · #/c/<id> หน้าสัญญา · #/new · #/settings แบบอีเมล
+//   #/employee  ให้พนักงานเซ็น (ลิงก์ LINE / แท็บเล็ต) · #/c/<id> หน้าสัญญา · #/new · #/tablets จับคู่แท็บเล็ต · #/settings แบบอีเมล
 //   ข้อมูล: emp_contracts (REST) · ec_signers / ec_submit / ec_sign / ec_reject / ec_sign_link (rpc.py)
 //           ec_emp_* (econtract.py — พนักงานเซ็นออนไลน์ + รหัส 5 หลัก) · ห้าม import js/app.js (index.html ใช้ import map → /fund/app-shim.js)
 // ============================================================================
@@ -106,7 +106,7 @@ function route() {
   badges();
   if (page === "c") return contract(S.rows.find(x => x.id === +id) || null, +id);
   if (page === "new") return canWrite() ? contract(null) : overview();
-  ({ overview, list, sign: signPage, employee: employeePage, settings }[page] || overview)();
+  ({ overview, list, sign: signPage, employee: employeePage, settings, tablets: tabletsPage }[page] || overview)();
   window.scrollTo(0, 0);
 }
 const head = (eyebrow, title, sub, actions = "") => `<div class="fx-head"><div><div class="fx-eyebrow">${eyebrow}</div><div class="fx-title">${title}</div><div class="fx-sub">${sub}</div></div><div class="fx-actions">${actions}</div></div>`;
@@ -150,7 +150,7 @@ function overview() {
   const name = (S.user.user_metadata?.full_name || "").split(" ")[0];
   render(`<div class="ec-hero"><div class="ey">Akara Contract</div><h2>สวัสดี${name ? ` คุณ${esc(name)}` : ""} 👋</h2>
       <p>${F.filter(([, f]) => f.mine).length ? `มีสัญญา <b style="color:#FFCB3D">${F.filter(([, f]) => f.mine).length}</b> ฉบับรอคุณทำขั้นต่อไป` : "ทุกสัญญาเดินตามขั้นตอนเรียบร้อย ไม่มีอะไรค้างที่คุณ"}${soon.length ? ` · <b style="color:#FFCB3D">${soon.length}</b> คนเริ่มงานภายใน 7 วันแต่ยังเซ็นไม่ครบ` : ""}</p>
-      <div class="acts"><a class="btn btn-g" href="#/new">${svg(I.plus).replace("<svg", '<svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2"')} ทำสัญญาจ้าง</a><a class="btn" href="#/settings">📱 แท็บเล็ต</a></div></div>
+      <div class="acts"><a class="btn btn-g" href="#/new">${svg(I.plus).replace("<svg", '<svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2"')} ทำสัญญาจ้าง</a><a class="btn" href="#/tablets">📱 แท็บเล็ต</a></div></div>
     <div class="kpis">${kpi(I.draft, "ico-blue", "ร่าง / ส่งกลับแก้", by("draft").length, "รอส่งลงนาม", "#/list/draft")}
       ${kpi(I.wait, "ico-gold", "รอบริษัทลงนาม", by("company").length, "ผู้แทนบริษัท + พยาน", "#/list/company")}
       ${kpi(I.emp, "ico-red", "รอพนักงานเซ็น", by("employee").length, "ส่งลิงก์ หรือใช้แท็บเล็ต", "#/employee")}
@@ -195,7 +195,7 @@ function employeePage() {
   const F = S.rows.map(r => [r, flow(r)]).filter(([, f]) => f.g === "employee" || f.g === "deliver")
     .sort(([a], [b]) => String(a.start_date).localeCompare(String(b.start_date)));
   render(head("พนักงานลงนาม", "ให้พนักงานเซ็น", "ผู้แทนบริษัทและพยานลงนามครบแล้ว — ส่งลิงก์ทาง LINE / SMS หรือให้เซ็นที่แท็บเล็ต") +
-    `<a class="ec-tablet" href="#/settings"><span class="ic">${svg(I.tab)}</span><span><b>โหมดแท็บเล็ต</b><span>ทุกคนในตารางนี้ขึ้นคิวบนแท็บเล็ตที่จับคู่แล้วอัตโนมัติ — แตะชื่อบนแท็บเล็ตแล้วยื่นให้เซ็น · เสร็จแล้วสแกน QR เก็บสัญญาเข้ามือถือ</span></span><em>แท็บเล็ต ›</em></a>
+    `<a class="ec-tablet" href="#/tablets"><span class="ic">${svg(I.tab)}</span><span><b>โหมดแท็บเล็ต</b><span>ทุกคนในตารางนี้ขึ้นคิวบนแท็บเล็ตที่จับคู่แล้วอัตโนมัติ — แตะชื่อบนแท็บเล็ตแล้วยื่นให้เซ็น · เสร็จแล้วสแกน QR เก็บสัญญาเข้ามือถือ</span></span><em>แท็บเล็ต ›</em></a>
     <div class="card mt"><div class="tbl-wrap">${F.length ? `<table class="tbl"><thead><tr><th>พนักงาน</th><th>เริ่มงาน</th><th>สถานะ</th><th></th></tr></thead><tbody>
       ${F.map(([r, f]) => { const d = daysTo(r.start_date); return `<tr class="click" data-open="${r.id}"><td>${whoCell(r)}</td>
         <td style="white-space:nowrap">${esc(thLong(r.start_date))}${d !== null && d <= 7 && d >= -30 ? `<span class="ec-nx ec-hot">${d < 0 ? `เริ่มงานแล้ว ${-d} วัน` : d === 0 ? "เริ่มวันนี้" : `อีก ${d} วัน`}</span>` : ""}</td>
@@ -206,13 +206,20 @@ function employeePage() {
 // ---------------------------------------------------------------- ตั้งค่า: แท็บเล็ต (จับคู่เครื่อง ไม่ต้องเข้าบัญชี HR) + แบบอีเมล
 const KIOSK_URL = () => `${location.origin}/econtract/kiosk.html`;
 function settings() {
-  render(head("ตั้งค่า", "แท็บเล็ต · แบบอีเมล", `โหมดส่งอีเมล: <b>${S.mailCfg.mode === "auto" ? "ส่งอัตโนมัติจากอีเมลกลาง" : "ดาวน์โหลดไฟล์เมลเปิดใน Outlook"}</b> (ตั้งที่หน้าออกหนังสือ HR → ตั้งค่า) · ลิงก์ให้พนักงานเซ็นส่งทาง LINE / SMS ไม่ใช้อีเมล`) +
-    (canWrite() ? `<div class="card card-b" id="ecTabs"><div class="ee-load" style="padding:16px;color:var(--ink-3)">กำลังโหลดแท็บเล็ต…</div></div>` : "") +
-    `<div class="card card-b fx-legacy mt" id="ecTpl">${tplEditorHTML(S.mailTpl, S.tplKey, k => MAIL_TO[k] || "-")}</div>
+  render(head("ตั้งค่า", "แบบอีเมลแจ้งลงนาม", `โหมดส่งอีเมล: <b>${S.mailCfg.mode === "auto" ? "ส่งอัตโนมัติจากอีเมลกลาง" : "ดาวน์โหลดไฟล์เมลเปิดใน Outlook"}</b> (ตั้งที่หน้าออกหนังสือ HR → ตั้งค่า) · ลิงก์ให้พนักงานเซ็นส่งทาง LINE / SMS ไม่ใช้อีเมล`) +
+    `<div class="card card-b fx-legacy" id="ecTpl">${tplEditorHTML(S.mailTpl, S.tplKey, k => MAIL_TO[k] || "-")}</div>
     <div class="card card-b mt" style="font-size:13px;color:var(--ink-2)">ลายเซ็นของผู้แทนบริษัท / พยาน ตั้งที่ “ลายเซ็นของฉัน” หน้าออกหนังสือ HR · ผู้แทนบริษัทต้องมีสิทธิ์ “ลงนามสัญญาจ้างงาน” · พยานเป็นคนออกสัญญา (HR ที่มีสิทธิ์ทำสัญญา) ก็ได้</div>`);
   wireTplEditor($("#ecTpl"), S.mailTpl, { sample: { person: "นายทดสอบ สมมติ", kind: "สัญญาจ้างงาน · เจ้าหน้าที่", emp_code: "เริ่มงาน 2027-01-05",
     link: `${location.origin}/econtract/#/c/1`, reason: "แก้เงินเดือน", requester: "HR", approver: "ผู้แทนบริษัท" }, onSwitch: k => { S.tplKey = k; settings(); } });
-  if (canWrite()) tablets();
+}
+function tabletsPage() {
+  if (!canWrite()) return overview();
+  render(head("โหมดแท็บเล็ต", "แท็บเล็ตให้พนักงานเซ็น", "จับคู่แท็บเล็ตกลางของ HR ครั้งเดียว — แท็บเล็ตไม่ต้องเข้าบัญชี HR") +
+    `<div class="card card-b" id="ecTabs"><div class="ee-load" style="padding:16px;color:var(--ink-3)">กำลังโหลดแท็บเล็ต…</div></div>
+    <div class="card card-b mt" style="font-size:13.5px;color:var(--ink-2);line-height:1.8"><b style="color:var(--ink)">วิธีจับคู่</b><br>
+      1. กด “＋ จับคู่แท็บเล็ต” เลือกเลขเครื่อง → ได้รหัส 6 หลัก<br>2. บนแท็บเล็ต เปิดลิงก์โหมดแท็บเล็ต (กดลิงก์ในการ์ดด้านบนเพื่อคัดลอก) แล้วกดรหัส 6 หลัก<br>
+      3. แท็บเล็ตให้ตั้งรหัสออก 4 หลักของ HR → เสร็จ เห็นคิวพนักงานที่รอเซ็น</div>`);
+  tablets();
 }
 async function tablets() {
   const box = $("#ecTabs"); if (!box) return;

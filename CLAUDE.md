@@ -118,7 +118,7 @@ Routes `#/overview` (every unfinished contract with its **next step** — `flow(
 (download link + emp code for the folder) — and a one-tap action: copy LINE message, download link, e-mail reminder), `#/list[/<group>]`,
 `#/sign` (mine to sign), `#/employee`, `#/c/<id>` / `#/new` (form left, live A4 preview right, sticky action bar), `#/settings` (mail templates).
 **Tablet mode** `econtract/kiosk.html` + `kiosk.js` (user 2026-12-25: HR has a shared tablet). **No HR login on the tablet** (user, same day):
-Settings → "📱 แท็บเล็ต" → "จับคู่แท็บเล็ต" (name แท็บเล็ต 1–5 or typed) → `ec_kiosk_pair_new` gives a 6-digit code (10 min, single use) → the tablet
+menu "แท็บเล็ต" (`#/tablets`) → "จับคู่แท็บเล็ต" (name แท็บเล็ต 1–5 or typed) → `ec_kiosk_pair_new` gives a 6-digit code (10 min, single use) → the tablet
 types it (`ec_kd_pair`, wrong code = `{error}` so guard counts guessing) → long-lived token in localStorage `ecKioskDevice` {name, token, code};
 only its sha256 is stored (`ec_kiosk_dev`). Device RPCs `ec_kd_list/start/beat/release/dl` (public, `^ec_kd_` in `LINK_RPC`) can only list the queue
 (no salary/ID), open the sign link + claim, and make the download QR for someone signed ≤ 24 h ago; unknown/revoked token → `{revoked}` (not an
