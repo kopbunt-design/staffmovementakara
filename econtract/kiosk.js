@@ -18,7 +18,10 @@ const ini = n => String(n || "").replace(/^(นาย|นางสาว|นา�
 const bare = n => String(n || "").replace(/^(นาย|นางสาว|นาง)\s*/, "");
 const IDLE_S = 180, IDLE_ASK = 20, DONE_S = 120;
 
-const S = { list: [], q: "", cur: null, lastAct: 0, idle: 0, timer: null, wake: null };
+const S = { list: [], q: "", cur: null, lastAct: 0, idle: 0, timer: null, wake: null, poll: null, beat: null };
+// ---------------------------------------------------------------- เครื่องนี้ (ตั้งครั้งเดียว · เก็บในเครื่อง): ชื่อ + รหัสออก 4 หลักของ HR
+const DEV_KEY = "ecKioskDevice";
+const dev = () => { try { return JSON.parse(localStorage.getItem(DEV_KEY) || "null"); } catch { return null; } };
 function toast(m, t = "") { const el = document.createElement("div"); el.className = `ee-toast ${t === "error" ? "err" : ""}`; el.textContent = m; $("#eeToasts").appendChild(el); setTimeout(() => el.remove(), 4500); }
 
 // ---------------------------------------------------------------- คิว
@@ -38,14 +41,15 @@ function queue() {
   const soon = wait.filter(c => { const d = days(c.start_date); return d !== null && d >= 0 && d <= 7; }).length;
   const card = (c, done) => { const d = days(c.start_date);
     const when = d === 0 ? `<span class="kx-tag hot">เริ่มงานวันนี้</span>` : d === 1 ? `<span class="kx-tag hot">เริ่มพรุ่งนี้</span>` : d > 1 && d <= 7 ? `<span class="kx-tag hot">เริ่มอีก ${d} วัน</span>` : "";
-    const st = done ? `<span class="kx-tag ok">✓ เซ็นแล้ว ${new Date(c.signed_at).toLocaleTimeString("th-TH", { hour: "2-digit", minute: "2-digit" })}</span>`
+    const busy = !done && c.busy && c.busy !== dev()?.name;
+    const st = busy ? `<span class="kx-tag busy">🔒 กำลังเซ็นที่ ${esc(c.busy)}</span>` : done ? `<span class="kx-tag ok">✓ เซ็นแล้ว ${new Date(c.signed_at).toLocaleTimeString("th-TH", { hour: "2-digit", minute: "2-digit" })}</span>`
       : c.stage === "opened" ? `<span class="kx-tag read">เคยเปิดอ่านแล้ว</span>` : c.stage === "link" ? `<span class="kx-tag">ส่งลิงก์ไปแล้ว</span>` : "";
-    return `<button class="kx-card ${done ? "done" : ""}" data-id="${c.id}"><span class="kx-av">${done ? "✓" : esc(ini(c.name))}</span>
+    return `<button class="kx-card ${done ? "done" : ""} ${busy ? "busy" : ""}" data-id="${c.id}"><span class="kx-av">${done ? "✓" : esc(ini(c.name))}</span>
       <span class="t"><b>${esc(c.name)}</b><span>${esc(c.position || "")} · เริ่ม ${esc(thLong(c.start_date))}${c.location ? ` · ${esc(LOC[c.location]?.label || "")}` : ""}</span>
       <span class="kx-tags">${when}${st}</span></span><span class="kx-go">${done ? "QR" : "›"}</span></button>`; };
   const W = wait.filter(match), D = doneToday.filter(match);
-  kx.innerHTML = `<header class="kx-top"><span class="pc-a">A</span><h1>โหมดแท็บเล็ต · ลงนามสัญญาจ้าง<small>แตะชื่อพนักงาน แล้วส่งแท็บเล็ตให้เซ็น</small></h1>
-      <button id="kxFs">⛶ เต็มจอ</button><a href="/econtract/#/employee">กลับ Akara Contract</a></header>
+  kx.innerHTML = `<header class="kx-top"><span class="pc-a">A</span><h1>โหมดแท็บเล็ต · ลงนามสัญญาจ้าง<small>แตะชื่อพนักงาน แล้วส่งแท็บเล็ตให้เซ็น · คิวอัปเดตเองทุก 15 วินาที</small></h1>
+      <button id="kxDev" title="เปลี่ยนชื่อเครื่อง / รหัสออก">📱 ${esc(dev()?.name || "")}</button><button id="kxFs">⛶ เต็มจอ</button><a href="/econtract/#/employee">กลับ Akara Contract</a></header>
     <div class="kx-wrap">
       <div class="kx-kpis"><div class="kx-kpi"><b>${wait.length}</b><span>รอพนักงานเซ็น</span></div>
         <div class="kx-kpi gold"><b>${soon}</b><span>เริ่มงานภายใน 7 วัน</span></div>
@@ -57,11 +61,17 @@ function queue() {
     </div>`;
   const qi = $("#kxQ"); qi.oninput = () => { S.q = qi.value; const p = qi.selectionStart; queue(); const n = $("#kxQ"); n.focus(); n.setSelectionRange(p, p); };
   $("#kxFs").onclick = fullscreen;
+  $("#kxDev").onclick = () => askCode("ใส่รหัสออกของเครื่องนี้ เพื่อเปลี่ยนการตั้งค่า", () => deviceSetup(queue));
+  S.poll = setInterval(() => { if (!S.cur && !document.querySelector(".kx-sheet, .kx-pad") && document.visibilityState === "visible")
+    rpc("ec_kiosk_list").then(l => { S.list = l; if (!S.cur && !document.querySelector(".kx-sheet, .kx-pad")) queue(); }).catch(() => {}); }, 15000);
   kx.querySelectorAll("[data-id]").forEach(b => b.onclick = () => { const c = S.list.find(x => x.id === +b.dataset.id); c.stage === "signed" ? done(c, true) : sheet(c); });
+  if (S.q) { const n = $("#kxQ"); n.focus(); n.setSelectionRange(n.value.length, n.value.length); }
 }
 
 // ---------------------------------------------------------------- ส่งต่อให้พนักงาน
 function sheet(c) {
+  const busy = c.busy && c.busy !== dev()?.name;
+  if (busy && !confirm(`${c.busy} กำลังเปิดสัญญาของคนนี้อยู่\n\nถ้าพนักงานไม่ได้เซ็นที่เครื่องนั้นแล้ว (เช่น เครื่องดับ) กด OK เพื่อย้ายมาเซ็นที่เครื่องนี้`)) return;
   const el = document.createElement("div"); el.className = "kx-sheet";
   el.innerHTML = `<div><div class="kx-av">${esc(ini(c.name))}</div><h2>ส่งแท็บเล็ตให้ คุณ${esc(bare(c.name))}</h2>
     <p>${esc(c.position || "")} · เริ่มงาน ${esc(thLong(c.start_date))}</p>
@@ -73,7 +83,13 @@ function sheet(c) {
   el.querySelector("#kxGo").onclick = async () => {
     const b = el.querySelector("#kxGo"); b.disabled = true; b.innerHTML = '<span class="pc-spin"></span> กำลังเตรียม…';
     fullscreen(); keepAwake();
-    try { const t = await rpc("ec_emp_link", { p_id: c.id }); el.remove(); run(c, t.token); }
+    try {
+      const t = await rpc("ec_emp_link", { p_id: c.id });
+      const k = await rpc("ec_kiosk_claim", { p_id: c.id, p_device: dev().name, p_force: !!busy });
+      if (k.busy) { el.remove(); toast(`${k.busy} เพิ่งเปิดคนนี้ไป — เลือกคนอื่น`, "error"); return load(); }
+      if (k.signed) { el.remove(); toast("คนนี้เซ็นแล้ว"); return load(); }
+      el.remove(); run(c, t.token);
+    }
     catch (e) { b.disabled = false; b.textContent = "เริ่มให้พนักงานเซ็น →"; toast(e.message, "error"); }
   };
 }
@@ -82,8 +98,69 @@ function run(c, token) {
   kx.innerHTML = `<div class="kx-run"><div class="kx-bar"><span class="pc-a">A</span><b>สัญญาจ้างงาน · คุณ${esc(bare(c.name))}</b>
       <button class="kx-exit" id="kxExit"><i></i><span>กดค้างเพื่อออก (HR)</span></button></div>
     <iframe id="kxFrame" title="ลงนามสัญญาจ้างงาน" src="/econtract/emp.html?t=${encodeURIComponent(token)}&kiosk=1"></iframe></div>`;
-  holdToExit($("#kxExit"), () => { toast("ออกแล้ว — ลายเซ็นยังไม่ถูกบันทึก"); back(); });
+  holdToExit($("#kxExit"), () => askCode("HR ใส่รหัสออก 4 หลัก", () => { toast("ออกแล้ว — ลายเซ็นยังไม่ถูกบันทึก"); back(); }));
   S.timer = setInterval(idleTick, 1000);
+  S.beat = setInterval(() => rpc("ec_kiosk_claim", { p_id: c.id, p_device: dev().name }).catch(() => {}), 60000);
+  lockOn();
+}
+// ---------------------------------------------------------------- ล็อกหน้าจอระหว่างพนักงานเซ็น: กดย้อนกลับ / ปัดย้อน / รีเฟรช / ปิดแท็บ ไม่หลุด
+const trapBack = () => { if (!S.cur) return; history.pushState({ kx: 1 }, ""); toast("กำลังลงนามอยู่ — ออกได้เฉพาะ HR (กดค้างปุ่มมุมขวาบน)"); };
+const stopUnload = e => { if (S.cur) { e.preventDefault(); e.returnValue = ""; } };
+function lockOn() {
+  history.pushState({ kx: 1 }, ""); history.pushState({ kx: 1 }, "");
+  window.addEventListener("popstate", trapBack); window.addEventListener("beforeunload", stopUnload);
+  document.body.classList.add("kx-locked");
+}
+function lockOff() {
+  window.removeEventListener("popstate", trapBack); window.removeEventListener("beforeunload", stopUnload);
+  document.body.classList.remove("kx-locked"); $("#kxFsBack")?.remove();
+}
+document.addEventListener("contextmenu", e => { if (S.cur) e.preventDefault(); });
+// หลุดเต็มจอ (ปัดขอบจอ) → แผ่นใหญ่ให้แตะกลับเต็มจอ (เบราว์เซอร์ต้องให้แตะเองถึงจะเต็มจอได้)
+document.addEventListener("fullscreenchange", () => {
+  if (document.fullscreenElement || !S.cur || $("#kxFsBack")) return;
+  const el = document.createElement("div"); el.className = "kx-idle"; el.id = "kxFsBack";
+  el.innerHTML = `<div><p style="margin:0 0 10px;color:var(--ink-2)">หน้าจอออกจากโหมดเต็มจอ</p><button class="pc-btn" style="width:100%;justify-content:center">แตะเพื่อทำต่อ</button></div>`;
+  el.onclick = () => { fullscreen(); el.remove(); };
+  document.body.appendChild(el);
+});
+
+// ---------------------------------------------------------------- แป้นรหัส HR (ตัวเลขใหญ่ แตะด้วยนิ้ว ไม่เปิดคีย์บอร์ด)
+function askCode(title, ok) {
+  const want = dev()?.code; if (!want) return ok();
+  let v = "";
+  const el = document.createElement("div"); el.className = "kx-sheet kx-pad";
+  const draw = (bad) => { el.innerHTML = `<div><h2 style="font-size:18px">${esc(title)}</h2>
+    <div class="kx-dots ${bad ? "bad" : ""}">${[0, 1, 2, 3].map(i => `<i class="${i < v.length ? "on" : ""}"></i>`).join("")}</div>
+    <div class="kx-keys">${[1, 2, 3, 4, 5, 6, 7, 8, 9, "", 0, "⌫"].map(k => k === "" ? "<span></span>" : `<button data-k="${k}">${k}</button>`).join("")}</div>
+    <button class="ee-back" data-x>ยกเลิก</button></div>`;
+    el.querySelectorAll("[data-k]").forEach(b => b.onclick = () => { const k = b.dataset.k; v = k === "⌫" ? v.slice(0, -1) : (v + k).slice(0, 4);
+      if (v.length === 4) { if (v === want) { el.remove(); ok(); return; } v = ""; draw(true); return; } draw(); });
+    el.querySelector("[data-x]").onclick = () => el.remove(); };
+  draw(); document.body.appendChild(el);
+}
+
+// ---------------------------------------------------------------- ตั้งค่าเครื่อง (ครั้งแรก): เลือกเครื่องที่ 1–4 + รหัสออก
+function deviceSetup(after) {
+  const cur = dev() || {};
+  let name = cur.name || "", c1 = "";
+  const el = document.createElement("div"); el.className = "kx-sheet kx-pad";
+  const step1 = () => { el.innerHTML = `<div><h2>ตั้งค่าแท็บเล็ตเครื่องนี้</h2><p>ทำครั้งเดียว · ใช้ชื่อนี้บอกเครื่องอื่นว่าเครื่องนี้กำลังให้ใครเซ็นอยู่</p>
+      <div class="kx-devs">${[1, 2, 3, 4].map(n => `<button data-n="แท็บเล็ต ${n}" class="${name === `แท็บเล็ต ${n}` ? "on" : ""}">📱<b>${n}</b></button>`).join("")}</div>
+      <input class="kx-in" id="kxName" placeholder="หรือพิมพ์ชื่อเอง เช่น แท็บเล็ตพิจิตร" value="${esc(name)}" maxlength="40">
+      <button class="pc-btn" id="kxNext" style="margin-top:14px">ถัดไป: ตั้งรหัสออก →</button>${cur.name ? `<button class="ee-back" data-x>ยกเลิก</button>` : ""}</div>`;
+    el.querySelectorAll("[data-n]").forEach(b => b.onclick = () => { name = b.dataset.n; $("#kxName").value = name; el.querySelectorAll("[data-n]").forEach(x => x.classList.toggle("on", x === b)); });
+    $("#kxName").oninput = e => { name = e.target.value.trim(); };
+    $("#kxNext").onclick = () => name ? pad("ตั้งรหัสออก 4 หลัก (ของ HR — ไม่บอกพนักงาน)", v => { c1 = v; pad("ใส่รหัสออกอีกครั้ง", v2 => v2 === c1 ? save() : (toast("รหัสไม่ตรงกัน ลองใหม่", "error"), step1())); }) : toast("เลือกเครื่อง หรือพิมพ์ชื่อ", "error");
+    el.querySelector("[data-x]")?.addEventListener("click", () => el.remove()); };
+  const pad = (title, ok) => { let v = "";
+    const draw = () => { el.innerHTML = `<div><h2 style="font-size:18px">${esc(title)}</h2><div class="kx-dots">${[0, 1, 2, 3].map(i => `<i class="${i < v.length ? "on" : ""}"></i>`).join("")}</div>
+      <div class="kx-keys">${[1, 2, 3, 4, 5, 6, 7, 8, 9, "", 0, "⌫"].map(k => k === "" ? "<span></span>" : `<button data-k="${k}">${k}</button>`).join("")}</div><button class="ee-back" data-b>‹ ย้อนกลับ</button></div>`;
+      el.querySelectorAll("[data-k]").forEach(b => b.onclick = () => { const k = b.dataset.k; v = k === "⌫" ? v.slice(0, -1) : (v + k).slice(0, 4); if (v.length === 4) return ok(v); draw(); });
+      el.querySelector("[data-b]").onclick = step1; };
+    draw(); };
+  const save = () => { localStorage.setItem(DEV_KEY, JSON.stringify({ name: name.slice(0, 40), code: c1 })); el.remove(); toast(`ตั้งค่าแล้ว · ${name}`, "success"); after?.(); };
+  step1(); document.body.appendChild(el);
 }
 function holdToExit(btn, fn) {
   let t = null;
@@ -114,7 +191,7 @@ window.addEventListener("message", e => {
 let qrLib = null;
 const loadQr = () => qrLib || (qrLib = new Promise((ok, no) => { const s = document.createElement("script"); s.src = "https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"; s.onload = () => ok(window.qrcode); s.onerror = no; document.head.appendChild(s); }));
 async function done(c, again) {
-  stopTimers(); S.cur = null;
+  stopTimers(); S.cur = null; lockOff();
   const i = S.list.findIndex(x => x.id === c.id); if (i >= 0) S.list[i] = { ...S.list[i], ...c };
   kx.innerHTML = `<div class="kx-done"><div class="kx-done-in"><div>
       <div class="ee-tick">${'<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>'}</div>
@@ -134,10 +211,11 @@ async function done(c, again) {
   if (!again && c.emp_code) import("../js/annual-folder.js").then(m => m.fileInBackground(`ec:${c.id}`, (msg, t) => t === "error" && console.warn(msg))).catch(() => {});
 }
 function back() {
-  stopTimers(); S.cur = null; S.q = "";
+  if (S.cur) rpc("ec_kiosk_release", { p_id: S.cur.id, p_device: dev()?.name }).catch(() => {});
+  stopTimers(); S.cur = null; S.q = ""; lockOff();
   load().catch(e => toast(e.message, "error"));
 }
-function stopTimers() { clearInterval(S.timer); clearInterval(S.idleIv); $("#kxIdle")?.remove(); }
+function stopTimers() { clearInterval(S.timer); clearInterval(S.idleIv); clearInterval(S.poll); clearInterval(S.beat); $("#kxIdle")?.remove(); }
 
 // ---------------------------------------------------------------- เต็มจอ + กันจอดับ
 function fullscreen() { const d = document.documentElement; if (!document.fullscreenElement) (d.requestFullscreen || d.webkitRequestFullscreen)?.call(d)?.catch?.(() => {}); }
@@ -151,6 +229,7 @@ document.addEventListener("visibilitychange", () => { if (document.visibilitySta
   const { data: perms } = await supabase.rpc("my_permissions");
   const P = new Set((perms || []).map(p => typeof p === "string" ? p : p.perm_key || p.key));
   if (!P.has("data.empcontract.write")) { kx.innerHTML = `<div class="ee-main"><section class="ee-card ee-center"><h2>บัญชีนี้ไม่มีสิทธิ์ทำสัญญาจ้าง</h2><p class="ee-sub">ให้ Admin เพิ่มสิทธิ์ที่ User Management</p></section></div>`; return; }
+  if (!dev()?.name) await new Promise(res => { kx.innerHTML = ""; deviceSetup(res); });
   try { await load(); } catch (e) { kx.innerHTML = `<div class="ee-main"><section class="ee-card ee-center"><h2>โหลดไม่สำเร็จ</h2><p class="ee-sub">${esc(e.message)}</p></section></div>`; return; }
   const id = +new URLSearchParams(location.search).get("id");
   if (id) { history.replaceState(null, "", location.pathname); const c = S.list.find(x => x.id === id); if (c) c.stage === "signed" ? done(c, true) : sheet(c); }

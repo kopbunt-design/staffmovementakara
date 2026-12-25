@@ -81,3 +81,24 @@ body { background: var(--cream); }
 .kx-done .pc-btn { padding: 15px 26px; font-size: 16px; }
 .kx-count { font-size: 13px; color: #9DAAC8; margin-top: 10px; }
 @media (max-width: 720px) { .kx-done-in { grid-template-columns: 1fr; text-align: center; } .kx-done .ee-tick { margin: 0 auto; } .kx-qr { margin: 0 auto; } .kx-steps div { justify-content: center; } }
+
+/* คนที่เครื่องอื่นกำลังให้เซ็น */
+.kx-card.busy { opacity: .6; border-style: dashed; }
+.kx-tag.busy { background: #EDE9FE; color: #5B21B6; font-weight: 600; }
+/* ล็อกระหว่างเซ็น: ไม่ให้ปัดรีเฟรช / ซูม / เลือกข้อความ */
+html, body { overscroll-behavior: none; }
+body.kx-locked { touch-action: pan-x pan-y; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+/* แป้นรหัส + ตั้งค่าเครื่อง */
+.kx-pad > div { width: min(380px, 100%); }
+.kx-dots { display: flex; gap: 14px; justify-content: center; margin: 14px 0 18px; }
+.kx-dots i { width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--navy-3); }
+.kx-dots i.on { background: var(--navy); border-color: var(--navy); }
+.kx-dots.bad { animation: eeShake .35s; } .kx-dots.bad i { border-color: var(--bad); }
+.kx-keys { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.kx-keys button { height: 62px; border-radius: 16px; border: 1px solid var(--line); background: #F7F8FB; font-size: 24px; font-weight: 600; color: var(--navy); cursor: pointer; }
+.kx-keys button:active { background: var(--info-bg); transform: scale(.97); }
+.kx-devs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 12px; }
+.kx-devs button { border: 2px solid var(--line); background: #fff; border-radius: 16px; padding: 12px 0; cursor: pointer; font-size: 18px; display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.kx-devs button b { font-size: 22px; color: var(--navy); }
+.kx-devs button.on { border-color: var(--gold); background: #FFF8E4; }
+.kx-in { width: 100%; height: 46px; border: 1.5px solid var(--line); border-radius: 12px; padding: 0 14px; font-size: 15px; }

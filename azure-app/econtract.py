@@ -57,6 +57,8 @@ def ensure(r):
                     ("ix_ec_emp_dl", "CREATE INDEX ix_ec_emp_dl ON dbo.ec_emp (dl_token)"),
                     ("ix_ec_emp_try", "CREATE INDEX ix_ec_emp_try ON dbo.ec_emp_try (contract_id, at)")):
         r.cur.execute(f"IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = '{ix}') {sql}")
+    # โหมดแท็บเล็ต 4 เครื่อง (user 2026-12-25): เครื่องที่กำลังให้คนนี้เซ็น — กันสองเครื่องเปิดคนเดียวกัน
+    r.cur.execute("IF COL_LENGTH('dbo.ec_emp', 'kiosk_device') IS NULL ALTER TABLE dbo.ec_emp ADD kiosk_device NVARCHAR(60) NULL, kiosk_at DATETIMEOFFSET NULL")
     _ready = True
 
 
@@ -314,14 +316,50 @@ def ec_kiosk_list(r):
     _hr(r)
     out = []
     for x in r.rows(None, """SELECT c.id, c.title_th, c.name_th, c.position_th, c.start_date, c.location, c.emp_code,
-                                    e.opened_at, e.signed_at, e.sign_token, e.dl_count
+                                    e.opened_at, e.signed_at, e.sign_token, e.dl_count, e.kiosk_device, e.kiosk_at
                              FROM dbo.emp_contracts c LEFT JOIN dbo.ec_emp e ON e.contract_id = c.id
                              WHERE c.status = N'signed' ORDER BY c.start_date DESC, c.id DESC"""):
         st = "signed" if x.get("signed_at") else "opened" if x.get("opened_at") and x.get("sign_token") else "link" if x.get("sign_token") else "none"
         out.append({"id": x["id"], "name": _who(x), "position": x.get("position_th"), "start_date": _iso(x.get("start_date")),
                     "location": x.get("location"), "emp_code": x.get("emp_code"), "stage": st,
-                    "signed_at": _iso(x.get("signed_at")), "dl_count": x.get("dl_count") or 0})
+                    "signed_at": _iso(x.get("signed_at")), "dl_count": int(x.get("dl_count") or 0),
+                    "busy": _busy(x)})
     return out
+
+
+KIOSK_HOLD_MIN = 3   # แท็บเล็ตส่งสัญญาณทุก 1 นาที · ไม่ได้ยินเกิน 3 นาที = ปล่อย (แบตหมด / ปิดหน้า)
+
+
+def _busy(e):
+    at = _dt(e.get("kiosk_at"))
+    return e.get("kiosk_device") if e.get("kiosk_device") and not e.get("signed_at") and at and at > _now() - timedelta(minutes=KIOSK_HOLD_MIN) else None
+
+
+@fn
+def ec_kiosk_claim(r, p_id, p_device, p_force=False):
+    """แท็บเล็ตจองคนที่กำลังเซ็น (เรียกตอนเริ่ม + ทุก 1 นาที) · เครื่องอื่นจองอยู่ → {busy: ชื่อเครื่อง} เว้นแต่ p_force"""
+    _hr(r)
+    dev = str(p_device or "").strip()[:60] or "แท็บเล็ต"
+    e = _emp(r, p_id)
+    if not e:
+        raise E("ยังไม่มีลิงก์เซ็นของสัญญานี้")
+    if e.get("signed_at"):
+        return {"signed": True}
+    b = _busy(e)
+    if b and b != dev and not p_force:
+        return {"busy": b}
+    r.cur.execute("UPDATE dbo.ec_emp SET kiosk_device = ?, kiosk_at = ? WHERE contract_id = ?", dev, _p(_now()), p_id)
+    if b != dev:
+        _log(r, p_id, "kiosk", _me(r), dev)
+    return {"ok": True}
+
+
+@fn
+def ec_kiosk_release(r, p_id, p_device):
+    _hr(r)
+    r.cur.execute("UPDATE dbo.ec_emp SET kiosk_device = NULL, kiosk_at = NULL WHERE contract_id = ? AND kiosk_device = ?",
+                  p_id, str(p_device or "").strip()[:60])
+    return {"ok": True}
 
 
 # ================================================================================ พนักงาน (ไม่ต้อง login)
@@ -407,7 +445,7 @@ def ec_emp_sign(r, p_token, p_last5, p_sig, p_pin):
     if raw[:8] != b"\x89PNG\r\n\x1a\n" or len(raw) > 600_000:
         return {"sig_bad": "ลายเซ็นเสีย ลองเซ็นใหม่"}
     now = _now()
-    r.cur.execute("""UPDATE dbo.ec_emp SET sig = ?, signed_at = ?, pin_hash = ?, pin_at = ?
+    r.cur.execute("""UPDATE dbo.ec_emp SET sig = ?, signed_at = ?, pin_hash = ?, pin_at = ?, kiosk_device = NULL, kiosk_at = NULL
                      WHERE contract_id = ? AND signed_at IS NULL""", sig, _p(now), _hash(str(p_pin)), _p(now), c["id"])
     r.cur.execute("DELETE FROM dbo.ec_emp_try WHERE contract_id = ?", c["id"])
     _log(r, c["id"], "signed", "พนักงาน")
