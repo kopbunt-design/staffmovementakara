@@ -65,6 +65,8 @@ def ensure(r):
     # โหมดแท็บเล็ต 4 เครื่อง (user 2026-12-25): เครื่องที่กำลังให้คนนี้เซ็น — กันสองเครื่องเปิดคนเดียวกัน
     r.cur.execute("IF COL_LENGTH('dbo.ec_emp', 'kiosk_device') IS NULL ALTER TABLE dbo.ec_emp ADD kiosk_device NVARCHAR(60) NULL, kiosk_at DATETIMEOFFSET NULL")
     # แท็บเล็ตเห็นเฉพาะคนที่ HR ส่งเข้าเครื่องนั้น (user 2026-12-25: HR สรรหาที่ถือแท็บเล็ตไม่ควรเห็นคนอื่น) — id ใน ec_kiosk_dev
+    # HR รับเรื่องหลังพนักงานเซ็น (user 2026-12-25): ออกจากแท็บเล็ตทันที + ลิงก์ดาวน์โหลด + เก็บเข้าแฟ้ม
+    r.cur.execute("IF COL_LENGTH('dbo.ec_emp', 'accepted_at') IS NULL ALTER TABLE dbo.ec_emp ADD accepted_at DATETIMEOFFSET NULL, accepted_by NVARCHAR(200) NULL")
     r.cur.execute("IF COL_LENGTH('dbo.ec_emp', 'kiosk_for') IS NULL ALTER TABLE dbo.ec_emp ADD kiosk_for BIGINT NULL, kiosk_for_at DATETIMEOFFSET NULL, kiosk_for_by NVARCHAR(200) NULL")
     _ready = True
 
@@ -223,7 +225,8 @@ def _state(c, e):
     return {"stage": st, "link_exp": _iso(exp), "expired": bool(st in ("link", "opened") and exp and exp < _now()),
             "link_at": _iso(e.get("link_at")), "link_by": e.get("link_by"), "opened_at": _iso(e.get("opened_at")),
             "signed_at": _iso(e.get("signed_at")), "pin": bool(e.get("pin_hash")), "dl": bool(e.get("dl_token")),
-            "dl_count": e.get("dl_count") or 0, "last_dl": _iso(e.get("last_dl")), "kiosk_for": e.get("kiosk_for")}
+            "dl_count": e.get("dl_count") or 0, "last_dl": _iso(e.get("last_dl")), "kiosk_for": e.get("kiosk_for"),
+            "accepted_at": _iso(e.get("accepted_at")), "accepted_by": e.get("accepted_by")}
 
 
 # ================================================================================ HR
@@ -339,7 +342,7 @@ def _kiosk_rows(r, dev_id=None):
     out, cut = [], _p(_now() - timedelta(hours=KIOSK_KEEP_H))
     where, args = "c.status = N'signed'", []
     if dev_id is not None:
-        where += " AND e.kiosk_for = ? AND (e.signed_at IS NULL OR e.signed_at > ?)"
+        where += " AND e.kiosk_for = ? AND e.accepted_at IS NULL AND (e.signed_at IS NULL OR e.signed_at > ?)"
         args = [int(dev_id), cut]
     for x in r.rows(None, f"""SELECT c.id, c.title_th, c.name_th, c.position_th, c.start_date, c.location, c.emp_code,
                                     e.opened_at, e.signed_at, e.sign_token, e.dl_count, e.kiosk_device, e.kiosk_at
@@ -426,8 +429,24 @@ def _kiosk_assigned(r):
     return [{"dev": x["kiosk_for"], "id": x["id"], "name": _who(x), "start_date": _iso(x.get("start_date")), "signed_at": _iso(x.get("signed_at"))}
             for x in r.rows(None, """SELECT c.id, c.title_th, c.name_th, c.start_date, e.kiosk_for, e.signed_at FROM dbo.ec_emp e
                                      JOIN dbo.emp_contracts c ON c.id = e.contract_id
-                                     WHERE e.kiosk_for IS NOT NULL AND c.status = N'signed' AND (e.signed_at IS NULL OR e.signed_at > ?)
+                                     WHERE e.kiosk_for IS NOT NULL AND e.accepted_at IS NULL AND c.status = N'signed' AND (e.signed_at IS NULL OR e.signed_at > ?)
                                      ORDER BY c.start_date, c.id""", cut)]
+
+
+@fn
+def ec_emp_accept(r, p_id):
+    """HR รับเรื่องสัญญาที่พนักงานเซ็นแล้ว: ออกจากแท็บเล็ตทันที + ลิงก์ดาวน์โหลด (ใช้ของเดิมถ้ามี) · หน้าเว็บคัดลอกข้อความ LINE + เก็บ PDF เข้าแฟ้ม"""
+    _hr(r)
+    e = _emp(r, p_id)
+    if not e or not e.get("signed_at"):
+        raise E("พนักงานยังไม่ได้ลงนาม")
+    who = _me(r)
+    if not e.get("accepted_at"):
+        r.cur.execute("UPDATE dbo.ec_emp SET accepted_at = ?, accepted_by = ?, kiosk_device = NULL, kiosk_at = NULL WHERE contract_id = ?",
+                      _p(_now()), who, int(p_id))
+        _log(r, int(p_id), "accepted", who)
+    d = _make_dl(r, int(p_id), who)
+    return {"ok": True, "token": d["token"]}
 
 
 @fn
@@ -512,7 +531,7 @@ def ec_kd_list(r, p_dev):
 def _mine(r, d, cid):
     """สัญญานี้อยู่ในคิวของเครื่องนี้ไหม (ไม่อยู่ = ทำอะไรไม่ได้ · ตอบเหมือนกันทุกกรณี ไม่บอกว่ามีสัญญานี้หรือไม่)"""
     e = _emp(r, int(cid))
-    return e if e and e.get("kiosk_for") == d["id"] else None
+    return e if e and e.get("kiosk_for") == d["id"] and not e.get("accepted_at") else None
 
 
 NOT_MINE = {"refused": "คนนี้ไม่อยู่ในคิวของเครื่องนี้แล้ว — ให้ HR ส่งเข้าเครื่องจากหน้า แท็บเล็ต ใน Akara Contract"}
@@ -701,12 +720,12 @@ def ec_emp_setpin(r, p_token, p_last5, p_pin):
 
 
 def signed_rows(r, code=None):
-    """สัญญาที่พนักงานลงนามแล้วและมีรหัสพนักงาน — สำหรับแฟ้มพนักงาน (annual.py)"""
+    """สัญญาที่พนักงานลงนามแล้ว + HR รับเรื่องแล้ว + มีรหัสพนักงาน — สำหรับแฟ้มพนักงาน (annual.py)"""
     ensure(r)
     w, a = ("AND UPPER(LTRIM(RTRIM(c.emp_code))) = ?", [code]) if code else ("", [])
     return r.rows(None, f"""SELECT c.id, c.emp_code, c.position_th, c.start_date, e.signed_at FROM dbo.emp_contracts c
                            JOIN dbo.ec_emp e ON e.contract_id = c.id
-                           WHERE e.signed_at IS NOT NULL AND c.status = N'signed' AND NULLIF(LTRIM(RTRIM(c.emp_code)), N'') IS NOT NULL {w}""", *a)
+                           WHERE e.signed_at IS NOT NULL AND e.accepted_at IS NOT NULL AND c.status = N'signed' AND NULLIF(LTRIM(RTRIM(c.emp_code)), N'') IS NOT NULL {w}""", *a)
 
 
 def emp_row(r, cid):

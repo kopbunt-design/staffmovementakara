@@ -56,6 +56,7 @@ function flow(r) {
     const t = e.stage === "opened" ? "พนักงานเปิดอ่านแล้ว · ยังไม่เซ็น" : e.stage === "link" ? (e.expired ? "ลิงก์หมดอายุ · ส่งใหม่" : "ส่งลิงก์แล้ว · รอพนักงานเปิด") : "พร้อมให้พนักงานเซ็น";
     return { step: 3, key: e.stage === "link" || e.stage === "opened" ? (e.expired ? "emp_new" : "emp_wait") : "emp_new", t, g: "employee", soon, mine: !e.stage || e.stage === "none" || e.expired };
   }
+  if (!e.accepted_at) return { step: 4, key: "accept", t: "พนักงานเซ็นแล้ว · รอ HR รับเรื่อง", g: "deliver", mine: true };
   if (!e.dl) return { step: 4, key: "dl", t: "พนักงานเซ็นแล้ว · ส่งลิงก์ดาวน์โหลด", g: "deliver", mine: true };
   if (!r.emp_code) return { step: 4, key: "code", t: "ใส่รหัสพนักงาน เพื่อเก็บเข้าแฟ้ม", g: "deliver", mine: true };
   return { step: 5, key: "done", t: e.dl_count ? `เสร็จ · พนักงานโหลดแล้ว ${e.dl_count} ครั้ง` : "เสร็จ · ส่งลิงก์โหลดแล้ว", g: "done" };
@@ -121,6 +122,7 @@ function quickBtn(r, f) {
   if (!canWrite()) return "";
   if (f.key === "emp_new") return `<button class="btn btn-sm btn-g" data-q="link" data-id="${r.id}">✍️ ส่งลิงก์ให้เซ็น</button>${tabBtn(r)}`;
   if (f.key === "emp_wait") return `<button class="btn btn-sm" data-q="link" data-id="${r.id}">คัดลอกลิงก์อีกครั้ง</button>${tabBtn(r)}`;
+  if (f.key === "accept") return `<button class="btn btn-sm btn-g" data-q="accept" data-id="${r.id}">✅ รับเรื่อง</button>`;
   if (f.key === "dl") return `<button class="btn btn-sm btn-g" data-q="dl" data-id="${r.id}">📥 ส่งลิงก์ดาวน์โหลด</button>`;
   if (f.key === "signer" || f.key === "witness") return `<button class="btn btn-sm" data-q="remind" data-id="${r.id}">ส่งอีเมลเตือน</button>`;
   return `<button class="btn btn-sm" data-open="${r.id}">เปิด</button>`;
@@ -146,6 +148,14 @@ function tabletPick(r, after) {
     catch (e) { toast(e.message, "error"); }
   });
 }
+// HR รับเรื่อง: ออกจากแท็บเล็ตทันที + ลิงก์ดาวน์โหลด (คัดลอกข้อความ LINE ให้) + เก็บ PDF เข้าแฟ้มพนักงานถ้ามีรหัสแล้ว
+async function acceptEmp(r, file = true) {
+  const t = await rpc("ec_emp_accept", { p_id: r.id });
+  S.emp[r.id] = { ...(S.emp[r.id] || {}), accepted_at: new Date().toISOString(), dl: true };
+  await copy(dlMsg(r, empUrl(t.token)), "รับเรื่องแล้ว · คัดลอกข้อความพร้อมลิงก์ดาวน์โหลดไว้แล้ว — วางใน LINE / SMS ส่งพนักงานได้เลย");
+  if (r.emp_code && file) import("../js/annual-folder.js").then(m => m.fileInBackground(`ec:${r.id}`, toast)).catch(() => {});
+  else if (!r.emp_code) setTimeout(() => toast("ยังไม่มีรหัสพนักงาน — ใส่รหัสในหน้าสัญญาเมื่อมีแล้ว สัญญาจะเข้าแฟ้มพนักงานเอง"), 1800);
+}
 const refreshDevs = async () => { try { S.devs = (await rpc("ec_kiosk_devices") || []).filter(d => !d.revoked && !d.code); } catch { /* คงของเดิม */ } };
 function wireQuick(root) {
   root.querySelectorAll("[data-q]").forEach(b => b.onclick = async ev => {
@@ -154,6 +164,7 @@ function wireQuick(root) {
     b.disabled = true;
     try {
       if (b.dataset.q === "link") { const t = await rpc("ec_emp_link", { p_id: r.id }); await copy(signMsg(r, empUrl(t.token), t.exp), "คัดลอกข้อความพร้อมลิงก์แล้ว — วางใน LINE / SMS ได้เลย"); }
+      if (b.dataset.q === "accept") await acceptEmp(r);
       if (b.dataset.q === "dl") { const t = await rpc("ec_emp_dl_link", { p_id: r.id }); await copy(dlMsg(r, empUrl(t.token)), "คัดลอกข้อความพร้อมลิงก์ดาวน์โหลดแล้ว — วางใน LINE / SMS ได้เลย"); }
       if (b.dataset.q === "remind") toast(await sendMail(r, "ec_sign"), "success");
       await refreshEmp(); route();
@@ -500,17 +511,17 @@ function contract(r, missingId) {
     else if (myTurn) { b = r.signer_id === me && !r.signed_at ? "รอคุณลงนามในนามบริษัท" : "รอคุณลงนามเป็นพยาน"; p = "อ่านสัญญาด้านขวา แล้วกดลงนามที่แถบด้านล่าง"; }
     else if (r.status === "pending") { p = "ระบบแจ้งผู้ลงนามแล้ว — กดเตือนได้ถ้ายังเงียบ"; acts = canWrite() ? `<button class="btn btn-sm" data-n="remind">ส่งอีเมลเตือน</button>` : ""; }
     else if (f.step === 3) { p = "ส่งลิงก์ให้พนักงานทาง LINE / SMS หรือให้เซ็นที่แท็บเล็ต — ใช้แผงด้านล่าง"; }
-    else if (f.step === 4) { p = f.key === "code" ? "ใส่รหัสพนักงานในฟอร์ม แล้วสัญญาจะเข้าแฟ้มพนักงานหมวด “สัญญาจ้างงาน” เอง" : "สร้างลิงก์ดาวน์โหลดในแผงด้านล่างแล้วส่งให้พนักงาน"; }
+    else if (f.step === 4) { p = f.key === "accept" ? "กด “รับเรื่อง” ในแผงพนักงานลงนาม — ออกจากแท็บเล็ต + คัดลอกลิงก์ดาวน์โหลดส่ง LINE + เก็บเข้าแฟ้ม" : f.key === "code" ? "ใส่รหัสพนักงานในฟอร์ม แล้วสัญญาจะเข้าแฟ้มพนักงานหมวด “สัญญาจ้างงาน” เอง" : "สร้างลิงก์ดาวน์โหลดในแผงด้านล่างแล้วส่งให้พนักงาน"; }
     else if (f.step === 5) { t = "เสร็จสมบูรณ์"; b = "สัญญาลงนามครบทุกฝ่ายและส่งมอบแล้ว"; p = EMP?.filed ? "📁 อยู่ในแฟ้มพนักงานแล้ว" : ""; cls = "done"; }
     el.innerHTML = `<div class="ec-next ${cls}"><div class="t">${t}</div><b>${esc(b)}</b><p>${p}</p>${acts ? `<div class="acts">${acts}</div>` : ""}${r.status !== "draft" ? signs : ""}</div>`;
     el.querySelector('[data-n="remind"]')?.addEventListener("click", async () => toast(await sendMail(r, "ec_sign"), "success"));
   };
 
   // ---- แผงพนักงานลงนาม
-  const LOGT = { kiosk_assign: "📱 แท็บเล็ต", link_new: "สร้างลิงก์เซ็น", link_rotate: "สร้างลิงก์เซ็นใหม่ (ลิงก์เดิมใช้ไม่ได้)", opened: "พนักงานเปิดอ่านสัญญา", signed: "พนักงานลงนาม + ตั้งรหัส",
+  const LOGT = { accepted: "✅ HR รับเรื่อง", kiosk_assign: "📱 แท็บเล็ต", link_new: "สร้างลิงก์เซ็น", link_rotate: "สร้างลิงก์เซ็นใหม่ (ลิงก์เดิมใช้ไม่ได้)", opened: "พนักงานเปิดอ่านสัญญา", signed: "พนักงานลงนาม + ตั้งรหัส",
     dl_new: "สร้างลิงก์ดาวน์โหลด", dl_rotate: "สร้างลิงก์ดาวน์โหลดใหม่", download: "พนักงานดาวน์โหลด", pin_reset: "ล้างรหัส", pin_set: "พนักงานตั้งรหัสใหม่", unlock: "ปลดล็อก", wrong_id: "ใส่เลขบัตรผิด", wrong_pin: "ใส่รหัสผิด" };
   const autoFile = async () => {
-    if (!EMP?.sig || EMP.filed || !r.emp_code || !canWrite()) return;
+    if (!EMP?.sig || !EMP.state?.accepted_at || EMP.filed || !r.emp_code || !canWrite()) return;   // เข้าแฟ้มหลัง HR รับเรื่อง
     EMP.filed = true; const { fileInBackground } = await import("../js/annual-folder.js"); fileInBackground(`ec:${r.id}`, toast);
   };
   const empPanel = async (reload = true) => {
@@ -526,14 +537,17 @@ function contract(r, missingId) {
           <div class="ec-meta">${s.opened_at ? `◔ พนักงานเปิดอ่านแล้ว ${esc(thDT(s.opened_at))} · ยังไม่ได้ลงนาม` : "ยังไม่ได้เปิด"} · ใช้ได้ถึง ${esc(thLong(String(s.link_exp || "").slice(0, 10)))} · <a data-e="rotate">สร้างลิงก์ใหม่</a></div>${tabLine()}`
         : `${s.expired ? `<p class="ec-bad" style="font-size:12.5px;margin:8px 0">ลิงก์เดิมหมดอายุแล้ว</p>` : ""}<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button class="btn btn-sm btn-g" data-e="new">✍️ สร้างลิงก์ส่ง LINE / SMS</button>${canWrite() ? `<button class="btn btn-sm" data-e="tab">📱 ${devName(s.kiosk_for) ? `อยู่ที่ ${esc(devName(s.kiosk_for))}` : "ส่งเข้าแท็บเล็ต"}</button>` : ""}</div>
           <div class="ec-meta" style="margin-top:6px">พนักงานยืนยันด้วยเลขบัตร 5 ตัวท้าย อ่าน เซ็น แล้วตั้งรหัส 5 หลักเอง · ลิงก์ใช้ได้ 14 วัน</div>`)
-      : `<p class="ec-ok" style="font-size:13px;margin:8px 0">✓ พนักงานลงนามแล้ว ${esc(thDT(s.signed_at))}${s.pin ? "" : " · <b>รหัสถูกล้าง</b> รอพนักงานตั้งใหม่"}${EMP.filed ? " · 📁 อยู่ในแฟ้มพนักงานแล้ว" : ""}</p>
-        ${EMP.dl_token ? `<div class="ec-link"><input class="inp" readonly value="${esc(empUrl(EMP.dl_token))}"><button class="btn btn-sm btn-g" data-e="dlmsg">คัดลอกข้อความ LINE</button><button class="btn btn-sm" data-e="dlurl">ลิงก์</button></div>
+      : `<p class="ec-ok" style="font-size:13px;margin:8px 0">✓ พนักงานลงนามแล้ว ${esc(thDT(s.signed_at))}${s.pin ? "" : " · <b>รหัสถูกล้าง</b> รอพนักงานตั้งใหม่"}${s.accepted_at ? ` · รับเรื่องแล้ว${s.accepted_by ? ` โดย ${esc(s.accepted_by)}` : ""}` : ""}${EMP.filed ? " · 📁 อยู่ในแฟ้มพนักงานแล้ว" : ""}</p>
+        ${!s.accepted_at ? `<button class="btn btn-g" data-e="accept" style="width:100%;justify-content:center">✅ รับเรื่อง + ส่งลิงก์ดาวน์โหลดให้พนักงาน</button>
+          <div class="ec-meta" style="margin-top:6px">กดแล้ว: ออกจากแท็บเล็ตทันที · คัดลอกข้อความ LINE พร้อมลิงก์ดาวน์โหลด (พนักงานใช้รหัส 5 หลักที่ตั้งไว้) · ${r.emp_code ? "เก็บเข้าแฟ้มพนักงานหมวด “สัญญาจ้างงาน”" : "ใส่รหัสพนักงานเมื่อมีแล้ว สัญญาจะเข้าแฟ้มพนักงานเอง"}</div>`
+        : EMP.dl_token ? `<div class="ec-link"><input class="inp" readonly value="${esc(empUrl(EMP.dl_token))}"><button class="btn btn-sm btn-g" data-e="dlmsg">คัดลอกข้อความ LINE</button><button class="btn btn-sm" data-e="dlurl">ลิงก์</button></div>
           <div class="ec-meta">${s.dl_count ? `ดาวน์โหลดแล้ว ${s.dl_count} ครั้ง · ล่าสุด ${esc(thDT(s.last_dl))}` : "ยังไม่ได้ดาวน์โหลด"} · <a data-e="reset">พนักงานลืมรหัส → ล้างรหัส</a> · <a data-e="dlrotate">สร้างลิงก์ใหม่</a></div>`
         : `<button class="btn btn-sm btn-g" data-e="dlnew">📥 สร้างลิงก์ดาวน์โหลดให้พนักงาน</button><div class="ec-meta" style="margin-top:6px">พนักงานเปิดด้วยรหัส 5 หลักที่ตั้งไว้ · ลิงก์ใช้ได้ตลอด</div>`}`}
       ${EMP.log?.length ? `<details class="ec-log"><summary>ประวัติ (${EMP.log.length})</summary>${EMP.log.map(x => `<div><span>${esc(thDT(x.at))}</span>${esc(LOGT[x.action] || x.action)}${x.who && x.who !== "พนักงาน" ? ` · ${esc(x.who)}` : ""}</div>`).join("")}</details>` : ""}`;
     box.querySelectorAll("[data-e]").forEach(b => b.onclick = async ev => { ev.preventDefault(); const k = b.dataset.e;
       try {
         if (k === "tab") return tabletPick(r, () => empPanel());
+        if (k === "accept") { b.disabled = true; await acceptEmp(r, false); await empPanel(); badges(); return; }   // empPanel → autoFile เก็บเข้าแฟ้ม
         if (k === "url") return copy(empUrl(EMP.sign_token), "คัดลอกลิงก์แล้ว");
         if (k === "msg") return copy(signMsg(r, empUrl(EMP.sign_token), s.link_exp), "คัดลอกข้อความแล้ว — วางใน LINE / SMS ได้เลย");
         if (k === "dlurl") return copy(empUrl(EMP.dl_token), "คัดลอกลิงก์แล้ว");
