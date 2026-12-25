@@ -2,7 +2,7 @@
 // user 2026-11-26 · ห้าม import js/app.js · กติกา js/canteen-calc.js (เทส test/canteen.test.js) · ข้อมูล azure-app/canteen.py · ใบ canteen/doc.js
 // งานประจำวัน: ลากไฟล์สแกนทุกกล่อง → คีย์ใบลงชื่อ (ลืมบัตร/ผู้ติดต่อ/รับแทนกลุ่ม) → ลงนามออกใบ → ส่งสหกรณ์ (ลิงก์เปิดดู/พิมพ์)
 import { supabase } from "../js/supabase-config.js";
-import * as C from "../js/canteen-calc.js";
+import * as C from "../js/canteen-calc.js?v=18";   // ?v= — browsers kept the old search rules (2026-12-25)
 const CALC = C;   // ordersPage มีตัวแปร C ของตัวเอง (ยอดต่อวัน) — ใช้ชื่อนี้แทน
 import { noticeDoc, printNotices, namesWorkbook, DOC_CSS, dTH, printSheets } from "./doc.js";
 
@@ -170,7 +170,7 @@ function entryForm() {
   const t = S.etype;
   return `<div class="seg" id="eSeg">${[["forgot", "ลืมบัตร"], ["visit", "ผู้ติดต่อ"], ["group", "รับแทนเป็นกลุ่ม"]].map(([k, l]) => `<button data-t="${k}" class="${t === k ? "on" : ""}">${l}</button>`).join("")}</div>
     <div class="entry" style="margin-top:12px"><label class="fld"><span>กล่อง</span><select class="inp" id="eBox">${Object.keys(C.BOXES).map(b => `<option value="${b}" ${S.ebox === b ? "selected" : ""}>${esc(boxLabel(b))}</option>`).join("")}</select></label>
-    ${t === "forgot" ? `<label class="fld"><span>รหัสหรือชื่อที่เขียน (เช่น 1167 / SUB861 / สมชาย / Somchai)</span><input class="inp" id="eCode" autocomplete="off" placeholder="พิมพ์รหัสหรือชื่อ แล้ว Enter"></label>`
+    ${t === "forgot" ? `<label class="fld"><span>รหัสหรือชื่อที่เขียน (เช่น 1167 / SUB861 / สมชาย / Somchai)</span><input class="inp" id="eCode" autocomplete="off" placeholder="พิมพ์รหัส / รหัสบริษัทผู้รับเหมา (4 ตัวท้ายได้) / ชื่อ แล้ว Enter"></label>`
       : `<label class="fld"><span>${t === "visit" ? "ชื่อ / บริษัท / เลขบัตรผู้ติดต่อ" : "รายการ — พิมพ์ชื่อหรือรหัสผู้รับเพื่อค้น (เช่น กะเช้า Processing · ผู้รับ สมพงษ์)"}</span><input class="inp" id="eName" autocomplete="off"></label>`}
     <div style="display:flex;gap:8px;align-items:end">${t !== "forgot" ? `<label class="fld" style="width:90px"><span>จำนวน</span><input class="inp" id="eCnt" type="number" min="1" value="1"></label>` : ""}
       <button class="btn btn-p" id="eAdd">เพิ่ม</button></div></div>
