@@ -66,12 +66,12 @@ const mineToSign = () => S.rows.filter(r => r.status === "pending" && ((r.signer
 // ---------------------------------------------------------------- โหลด
 async function fetchAll(q) { const out = []; for (let f = 0; ; f += 1000) { const { data, error } = await q().range(f, f + 999); if (error) throw error; out.push(...data); if (data.length < 1000) break; } return out; }
 async function load() {
-  const [c, sg, mc, mt, es] = await Promise.all([
+  const [c, sg, mc, mt, es, dv] = await Promise.all([
     supabase.from("emp_contracts").select("*").order("created_at", { ascending: false }).limit(2000), supabase.rpc("ec_signers"),
     supabase.from("mail_settings").select("*").eq("id", 1).maybeSingle(), supabase.from("mail_templates").select("*").like("key", "ec_%"),
-    supabase.rpc("ec_emp_states")]);
+    supabase.rpc("ec_emp_states"), supabase.rpc("ec_kiosk_devices")]);
   if (c.error) throw c.error;
-  S.rows = c.data || []; S.signers = sg.data || []; S.emp = es.data || {};
+  S.rows = c.data || []; S.signers = sg.data || []; S.emp = es.data || {}; S.devs = (dv.data || []).filter(d => !d.revoked && !d.code);
   if (!mc.error && mc.data) S.mailCfg = mc.data;
   S.mailTpl = !mt.error && mt.data?.length ? mt.data.sort((a, b) => a.key.localeCompare(b.key)) : DEFAULT_MAIL;
 }
@@ -119,15 +119,38 @@ const signMsg = (r, url, exp) => `เรียน คุณ${(r.name_th || "").t
 const dlMsg = (r, url) => `เรียน คุณ${(r.name_th || "").trim()}\n\nสัญญาจ้างงานฉบับลงนามครบทุกฝ่ายพร้อมแล้ว ดาวน์โหลดเก็บไว้ได้ที่\n👉 ${url}\n\nใส่รหัส 5 หลักที่คุณตั้งไว้ตอนลงนาม · ลืมรหัสแจ้งฝ่ายทรัพยากรบุคคลให้ล้างรหัสได้ · ลิงก์นี้ใช้ได้ตลอด`;
 function quickBtn(r, f) {
   if (!canWrite()) return "";
-  if (f.key === "emp_new") return `<button class="btn btn-sm btn-g" data-q="link" data-id="${r.id}">✍️ ส่งลิงก์ให้เซ็น</button>`;
-  if (f.key === "emp_wait") return `<button class="btn btn-sm" data-q="link" data-id="${r.id}">คัดลอกลิงก์อีกครั้ง</button>`;
+  if (f.key === "emp_new") return `<button class="btn btn-sm btn-g" data-q="link" data-id="${r.id}">✍️ ส่งลิงก์ให้เซ็น</button>${tabBtn(r)}`;
+  if (f.key === "emp_wait") return `<button class="btn btn-sm" data-q="link" data-id="${r.id}">คัดลอกลิงก์อีกครั้ง</button>${tabBtn(r)}`;
   if (f.key === "dl") return `<button class="btn btn-sm btn-g" data-q="dl" data-id="${r.id}">📥 ส่งลิงก์ดาวน์โหลด</button>`;
   if (f.key === "signer" || f.key === "witness") return `<button class="btn btn-sm" data-q="remind" data-id="${r.id}">ส่งอีเมลเตือน</button>`;
   return `<button class="btn btn-sm" data-open="${r.id}">เปิด</button>`;
 }
+// ---------------------------------------------------------------- ส่งเข้าคิวแท็บเล็ต (แท็บเล็ตเห็นเฉพาะคนที่ส่งเข้าเครื่องนั้น — user 2026-12-25)
+const devName = id => S.devs?.find(d => d.id === id)?.name;
+const tabBtn = r => { if (!canWrite()) return ""; const n = devName(S.emp[r.id]?.kiosk_for);
+  return `<button class="btn btn-sm ${n ? "ec-ontab" : ""}" data-q="tab" data-id="${r.id}" title="ส่งเข้าคิวแท็บเล็ต">📱 ${n ? esc(n) : "แท็บเล็ต"}</button>`; };
+function tabletPick(r, after) {
+  const cur = S.emp[r.id]?.kiosk_for;
+  const ov = document.createElement("div"); ov.className = "ec-ov";
+  ov.innerHTML = `<div class="ec-ovc"><h3>ส่งเข้าแท็บเล็ต</h3><p>${esc(r.title_th || "")}${esc(r.name_th || "")} — จะขึ้นเฉพาะบนเครื่องที่เลือก · เซ็นเสร็จแล้วหายจากเครื่องเองใน 24 ชม.</p>
+    ${S.devs?.length ? `<div class="ec-pick" style="grid-template-columns:repeat(auto-fill,minmax(110px,1fr))">${S.devs.map(d => `<button data-d="${d.id}" class="${d.id === cur ? "on" : ""}">📱<b style="font-size:14px">${esc(d.name)}</b>${d.id === cur ? "<i>อยู่เครื่องนี้</i>" : `<i>${d.queue?.length || 0} คนในคิว</i>`}</button>`).join("")}</div>`
+      : `<div class="empty">ยังไม่มีแท็บเล็ตที่จับคู่ — ไปที่เมนู “แท็บเล็ต” ก่อน</div>`}
+    <div class="ec-ovb">${cur ? `<button class="btn" data-d="0" style="margin-right:auto;color:#B42318">เอาออกจากแท็บเล็ต</button>` : ""}<button class="btn" data-x>ปิด</button></div></div>`;
+  document.body.appendChild(ov);
+  ov.onclick = e => { if (e.target === ov) ov.remove(); };
+  ov.querySelector("[data-x]").onclick = () => ov.remove();
+  ov.querySelectorAll("[data-d]").forEach(b => b.onclick = async () => {
+    const id = +b.dataset.d || null; if (id === cur) return ov.remove();
+    try { await rpc("ec_kiosk_assign", { p_id: r.id, p_dev: id }); S.emp[r.id] = { ...(S.emp[r.id] || {}), kiosk_for: id };
+      toast(id ? `ส่งเข้า ${devName(id)} แล้ว — ขึ้นบนแท็บเล็ตภายใน 1 นาที` : "เอาออกจากแท็บเล็ตแล้ว", "success"); ov.remove(); refreshDevs().then(after); }
+    catch (e) { toast(e.message, "error"); }
+  });
+}
+const refreshDevs = async () => { try { S.devs = (await rpc("ec_kiosk_devices") || []).filter(d => !d.revoked && !d.code); } catch { /* คงของเดิม */ } };
 function wireQuick(root) {
   root.querySelectorAll("[data-q]").forEach(b => b.onclick = async ev => {
     ev.stopPropagation(); const r = S.rows.find(x => x.id === +b.dataset.id); if (!r) return;
+    if (b.dataset.q === "tab") return tabletPick(r, route);
     b.disabled = true;
     try {
       if (b.dataset.q === "link") { const t = await rpc("ec_emp_link", { p_id: r.id }); await copy(signMsg(r, empUrl(t.token), t.exp), "คัดลอกข้อความพร้อมลิงก์แล้ว — วางใน LINE / SMS ได้เลย"); }
@@ -233,23 +256,58 @@ async function tablets() {
   const ago = iso => { if (!iso) return "ยังไม่เคยใช้"; const m = Math.round((Date.now() - Date.parse(iso)) / 6e4);
     return m < 2 ? "ออนไลน์อยู่" : m < 60 ? `ใช้ล่าสุด ${m} นาทีที่แล้ว` : `ใช้ล่าสุด ${thDT(iso)}`; };
   const live = list.filter(d => !d.revoked);
+  S.devs = live.filter(d => !d.code);
   box.innerHTML = `<div style="display:flex;align-items:flex-start;gap:12px;flex-wrap:wrap"><div style="flex:1;min-width:240px"><b style="font-size:15.5px">📱 แท็บเล็ตให้พนักงานเซ็น</b>
       <div style="font-size:13px;color:var(--ink-2);margin-top:4px">ไม่ต้องเข้าบัญชี HR บนแท็บเล็ต — เปิด <a data-t="url" style="cursor:pointer;text-decoration:underline">${esc(KIOSK_URL())}</a> บนแท็บเล็ต แล้วใส่รหัสจับคู่ 6 หลักครั้งเดียว<br>
-      แท็บเล็ตเห็นเฉพาะชื่อ / ตำแหน่ง / วันเริ่มงานของคนที่รอเซ็น (ไม่เห็นเงินเดือน · เลขบัตร) · พนักงานยังต้องใส่เลขบัตร 5 ตัวท้ายเอง · เครื่องหายกด “ยกเลิกเครื่อง” ได้ทันที</div></div>
+      <b>แต่ละเครื่องเห็นเฉพาะคนที่ส่งเข้าเครื่องนั้น</b> (ชื่อ / ตำแหน่ง / วันเริ่มงาน — ไม่เห็นเงินเดือน · เลขบัตร · คนอื่น) · เซ็นเสร็จแล้วหายจากเครื่องเองใน 24 ชม. · พนักงานยังต้องใส่เลขบัตร 5 ตัวท้ายเอง · เครื่องหายกด “ยกเลิกเครื่อง” ได้ทันที</div></div>
       <div class="ec-qrs"><div class="ec-qr" id="ecQrUrl"></div><span>สแกนด้วยกล้องแท็บเล็ต<br>เพื่อเปิดโหมดแท็บเล็ต</span></div>
       <button class="btn btn-g" data-t="pair">＋ จับคู่แท็บเล็ต</button></div>
-    ${live.length ? `<div class="ec-devs">${live.map(d => `<div class="ec-dev ${d.code ? "wait" : ""}"><span class="ic">${svg(I.tab)}</span><span class="t"><b>${esc(d.name)}</b>
+    ${live.length ? `<div class="ec-devs">${live.map(d => `<div class="ec-devc ${d.code ? "wait" : ""}"><div class="ec-dev"><span class="ic">${svg(I.tab)}</span><span class="t"><b>${esc(d.name)}</b>
       <span>${d.code ? `รอจับคู่ · รหัส <b style="letter-spacing:2px">${esc(d.code)}</b>` : `${esc(ago(d.last_seen))} · จับคู่ ${esc(thDT(d.paired_at))}`}</span></span>
-      <button class="btn btn-sm" data-rv="${d.id}" data-n="${esc(d.name)}">${d.code ? "ยกเลิกรหัส" : "ยกเลิกเครื่อง"}</button></div>`).join("")}</div>`
+      <button class="btn btn-sm" data-rv="${d.id}" data-n="${esc(d.name)}">${d.code ? "ยกเลิกรหัส" : "ยกเลิกเครื่อง"}</button></div>
+      ${d.code ? "" : `<div class="ec-q">${(d.queue || []).map(q => `<div class="ec-qi ${q.signed_at ? "ok" : ""}"><span>${esc(q.name)}<small>${q.signed_at ? `✓ เซ็นแล้ว ${esc(thDT(q.signed_at))}` : `เริ่มงาน ${esc(thLong(q.start_date))}`}</small></span>${q.signed_at ? "" : `<button data-un="${q.id}" title="เอาออกจากเครื่องนี้">✕</button>`}</div>`).join("")
+        || `<div class="ec-qe">ยังไม่มีคนในคิว — แท็บเล็ตจะว่าง</div>`}
+        <button class="btn btn-sm" data-add="${d.id}" style="margin-top:8px;width:100%">＋ เพิ่มคนเข้าเครื่องนี้</button></div>`}</div>`).join("")}</div>`
       : `<div class="empty" style="padding:18px 0 4px">ยังไม่มีแท็บเล็ตที่จับคู่ — กด “จับคู่แท็บเล็ต”</div>`}`;
   qrInto($("#ecQrUrl"), KIOSK_URL());
   box.querySelector('[data-t="url"]').onclick = () => copy(KIOSK_URL(), "คัดลอกลิงก์โหมดแท็บเล็ตแล้ว");
   box.querySelector('[data-t="pair"]').onclick = () => pairDialog(live);
+  box.querySelectorAll("[data-un]").forEach(b => b.onclick = async () => {
+    try { await rpc("ec_kiosk_assign", { p_id: +b.dataset.un, p_dev: null }); S.emp[+b.dataset.un] = { ...(S.emp[+b.dataset.un] || {}), kiosk_for: null }; tablets(); } catch (e) { toast(e.message, "error"); } });
+  box.querySelectorAll("[data-add]").forEach(b => b.onclick = () => addToTablet(live.find(d => d.id === +b.dataset.add)));
   box.querySelectorAll("[data-rv]").forEach(b => b.onclick = async () => {
     if (!confirm(`ยกเลิก “${b.dataset.n}”?\nเครื่องนี้จะเปิดคิวไม่ได้อีก จนกว่าจะจับคู่ใหม่`)) return;
     const { error } = await supabase.rpc("ec_kiosk_revoke", { p_id: +b.dataset.rv }); if (error) return toast(error.message, "error");
     toast("ยกเลิกเครื่องแล้ว", "success"); tablets();
   });
+}
+// เลือกหลายคนเข้าเครื่องเดียว · คนที่อยู่เครื่องอื่นแล้วจะถูกย้ายมา
+function addToTablet(dev) {
+  const wait = S.rows.map(r => [r, flow(r)]).filter(([, f]) => f.g === "employee").map(([r]) => r)
+    .sort((a, b) => String(a.start_date).localeCompare(String(b.start_date)));
+  const pick = new Set();
+  const ov = document.createElement("div"); ov.className = "ec-ov";
+  ov.innerHTML = `<div class="ec-ovc" style="width:min(560px,100%)"><h3>เพิ่มคนเข้า ${esc(dev.name)}</h3><p>คนที่ผู้แทนบริษัทและพยานลงนามครบแล้ว รอพนักงานเซ็น</p>
+    <input class="ec-in" id="ecAddQ" placeholder="ค้นหาชื่อ / ตำแหน่ง" autocomplete="off">
+    <div class="ec-addl" id="ecAddL"></div>
+    <div class="ec-ovb"><button class="btn" data-x>ยกเลิก</button><button class="btn btn-g" data-ok disabled>ส่งเข้าเครื่อง</button></div></div>`;
+  const list = () => { const q = ov.querySelector("#ecAddQ").value.trim().toLowerCase();
+    const rows = wait.filter(r => !q || `${r.name_th} ${r.position_th} ${r.name_en || ""}`.toLowerCase().includes(q));
+    ov.querySelector("#ecAddL").innerHTML = rows.map(r => { const at = S.emp[r.id]?.kiosk_for, here = at === dev.id;
+      return `<label class="${here ? "dis" : ""}"><input type="checkbox" data-c="${r.id}" ${here ? "checked disabled" : pick.has(r.id) ? "checked" : ""}>
+        <span><b>${esc(r.title_th || "")}${esc(r.name_th || "")}</b><small>${esc(r.position_th || "")} · เริ่ม ${esc(thLong(r.start_date))}${here ? " · อยู่เครื่องนี้แล้ว" : at && devName(at) ? ` · ตอนนี้อยู่ ${esc(devName(at))} (จะย้ายมา)` : ""}</small></span></label>`; }).join("")
+      || `<div class="empty">ไม่มีคนรอเซ็น</div>`;
+    ov.querySelectorAll("[data-c]").forEach(c => c.onchange = () => { c.checked ? pick.add(+c.dataset.c) : pick.delete(+c.dataset.c);
+      const ok = ov.querySelector("[data-ok]"); ok.disabled = !pick.size; ok.textContent = pick.size ? `ส่ง ${pick.size} คนเข้าเครื่อง` : "ส่งเข้าเครื่อง"; }); };
+  document.body.appendChild(ov); list();
+  ov.querySelector("#ecAddQ").oninput = list;
+  ov.onclick = e => { if (e.target === ov) ov.remove(); };
+  ov.querySelector("[data-x]").onclick = () => ov.remove();
+  ov.querySelector("[data-ok]").onclick = async e => {
+    e.target.disabled = true; let n = 0;
+    for (const id of pick) { try { await rpc("ec_kiosk_assign", { p_id: id, p_dev: dev.id }); S.emp[id] = { ...(S.emp[id] || {}), kiosk_for: dev.id }; n++; } catch (er) { toast(er.message, "error"); } }
+    toast(`ส่ง ${n} คนเข้า ${dev.name} แล้ว`, "success"); ov.remove(); tablets();
+  };
 }
 function pairDialog(live) {
   const used = new Set(live.filter(d => !d.code).map(d => d.name));
@@ -449,7 +507,7 @@ function contract(r, missingId) {
   };
 
   // ---- แผงพนักงานลงนาม
-  const LOGT = { link_new: "สร้างลิงก์เซ็น", link_rotate: "สร้างลิงก์เซ็นใหม่ (ลิงก์เดิมใช้ไม่ได้)", opened: "พนักงานเปิดอ่านสัญญา", signed: "พนักงานลงนาม + ตั้งรหัส",
+  const LOGT = { kiosk_assign: "📱 แท็บเล็ต", link_new: "สร้างลิงก์เซ็น", link_rotate: "สร้างลิงก์เซ็นใหม่ (ลิงก์เดิมใช้ไม่ได้)", opened: "พนักงานเปิดอ่านสัญญา", signed: "พนักงานลงนาม + ตั้งรหัส",
     dl_new: "สร้างลิงก์ดาวน์โหลด", dl_rotate: "สร้างลิงก์ดาวน์โหลดใหม่", download: "พนักงานดาวน์โหลด", pin_reset: "ล้างรหัส", pin_set: "พนักงานตั้งรหัสใหม่", unlock: "ปลดล็อก", wrong_id: "ใส่เลขบัตรผิด", wrong_pin: "ใส่รหัสผิด" };
   const autoFile = async () => {
     if (!EMP?.sig || EMP.filed || !r.emp_code || !canWrite()) return;
@@ -460,12 +518,13 @@ function contract(r, missingId) {
     if (reload) { try { const had = !!EMP?.sig; EMP = await rpc("ec_emp_get", { p_id: r.id }); S.emp[r.id] = EMP.state; if (EMP.sig && !had) loadSig(); autoFile(); nextCard(); badges(); }
       catch (er) { box.innerHTML = `<div class="ec-bad">${esc(er.message)}</div>`; return; } }
     const s = EMP.state || {}, signed = s.stage === "signed", noId = !(r.id_last5 || r.id_card);
+    const tabLine = () => canWrite() ? `<div class="ec-meta">📱 ${devName(s.kiosk_for) ? `อยู่ในคิว <b>${esc(devName(s.kiosk_for))}</b> · <a data-e="tab">เปลี่ยน / เอาออก</a>` : `<a data-e="tab">ส่งเข้าแท็บเล็ต</a> ให้เซ็นต่อหน้า`}</div>` : "";
     box.innerHTML = `<div class="card-t" style="font-size:14.5px">✍️ พนักงานลงนามออนไลน์</div>
       ${EMP.locked ? `<div class="ec-next red" style="padding:10px 12px;margin-top:10px"><b style="font-size:13px">🔒 ใส่เลข/รหัสผิดหลายครั้ง ล็อกอยู่ ${EMP.locked} นาที</b><div class="acts"><button class="btn btn-sm" data-e="unlock">ปลดล็อก</button></div></div>` : ""}
       ${!signed ? (noId ? `<p class="ec-bad" style="font-size:12.5px">ใส่เลขบัตรประชาชนในสัญญาก่อน — พนักงานใช้ 5 ตัวท้ายยืนยันตัว</p>`
         : EMP.sign_token && !s.expired ? `<div class="ec-link"><input class="inp" readonly value="${esc(empUrl(EMP.sign_token))}"><button class="btn btn-sm btn-g" data-e="msg">คัดลอกข้อความ LINE</button><button class="btn btn-sm" data-e="url">ลิงก์</button></div>
-          <div class="ec-meta">${s.opened_at ? `◔ พนักงานเปิดอ่านแล้ว ${esc(thDT(s.opened_at))} · ยังไม่ได้ลงนาม` : "ยังไม่ได้เปิด"} · ใช้ได้ถึง ${esc(thLong(String(s.link_exp || "").slice(0, 10)))} · <a data-e="rotate">สร้างลิงก์ใหม่</a> · 📱 หรือเซ็นที่แท็บเล็ต (ขึ้นคิวอัตโนมัติ)</div>`
-        : `${s.expired ? `<p class="ec-bad" style="font-size:12.5px;margin:8px 0">ลิงก์เดิมหมดอายุแล้ว</p>` : ""}<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button class="btn btn-sm btn-g" data-e="new">✍️ สร้างลิงก์ส่ง LINE / SMS</button><span style="font-size:12.5px;color:var(--ink-3);align-self:center">หรือเซ็นที่แท็บเล็ต — ขึ้นคิวอัตโนมัติ</span></div>
+          <div class="ec-meta">${s.opened_at ? `◔ พนักงานเปิดอ่านแล้ว ${esc(thDT(s.opened_at))} · ยังไม่ได้ลงนาม` : "ยังไม่ได้เปิด"} · ใช้ได้ถึง ${esc(thLong(String(s.link_exp || "").slice(0, 10)))} · <a data-e="rotate">สร้างลิงก์ใหม่</a></div>${tabLine()}`
+        : `${s.expired ? `<p class="ec-bad" style="font-size:12.5px;margin:8px 0">ลิงก์เดิมหมดอายุแล้ว</p>` : ""}<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button class="btn btn-sm btn-g" data-e="new">✍️ สร้างลิงก์ส่ง LINE / SMS</button>${canWrite() ? `<button class="btn btn-sm" data-e="tab">📱 ${devName(s.kiosk_for) ? `อยู่ที่ ${esc(devName(s.kiosk_for))}` : "ส่งเข้าแท็บเล็ต"}</button>` : ""}</div>
           <div class="ec-meta" style="margin-top:6px">พนักงานยืนยันด้วยเลขบัตร 5 ตัวท้าย อ่าน เซ็น แล้วตั้งรหัส 5 หลักเอง · ลิงก์ใช้ได้ 14 วัน</div>`)
       : `<p class="ec-ok" style="font-size:13px;margin:8px 0">✓ พนักงานลงนามแล้ว ${esc(thDT(s.signed_at))}${s.pin ? "" : " · <b>รหัสถูกล้าง</b> รอพนักงานตั้งใหม่"}${EMP.filed ? " · 📁 อยู่ในแฟ้มพนักงานแล้ว" : ""}</p>
         ${EMP.dl_token ? `<div class="ec-link"><input class="inp" readonly value="${esc(empUrl(EMP.dl_token))}"><button class="btn btn-sm btn-g" data-e="dlmsg">คัดลอกข้อความ LINE</button><button class="btn btn-sm" data-e="dlurl">ลิงก์</button></div>
@@ -474,6 +533,7 @@ function contract(r, missingId) {
       ${EMP.log?.length ? `<details class="ec-log"><summary>ประวัติ (${EMP.log.length})</summary>${EMP.log.map(x => `<div><span>${esc(thDT(x.at))}</span>${esc(LOGT[x.action] || x.action)}${x.who && x.who !== "พนักงาน" ? ` · ${esc(x.who)}` : ""}</div>`).join("")}</details>` : ""}`;
     box.querySelectorAll("[data-e]").forEach(b => b.onclick = async ev => { ev.preventDefault(); const k = b.dataset.e;
       try {
+        if (k === "tab") return tabletPick(r, () => empPanel());
         if (k === "url") return copy(empUrl(EMP.sign_token), "คัดลอกลิงก์แล้ว");
         if (k === "msg") return copy(signMsg(r, empUrl(EMP.sign_token), s.link_exp), "คัดลอกข้อความแล้ว — วางใน LINE / SMS ได้เลย");
         if (k === "dlurl") return copy(empUrl(EMP.dl_token), "คัดลอกลิงก์แล้ว");

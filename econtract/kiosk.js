@@ -6,6 +6,7 @@
 //   ลิงก์ที่ส่งทาง LINE ไปแล้วยังใช้ได้ (ec_emp_link ไม่หมุนลิงก์ที่ยังไม่หมดอายุ) · ห้าม import js/app.js
 //   ไม่ต้องเข้าบัญชี HR (user 2026-12-25): จับคู่เครื่องครั้งเดียวด้วยรหัส 6 หลักจากหน้าตั้งค่า Akara Contract (ec_kd_pair)
 //   → token เก็บในเครื่อง · ทุกคำสั่งเป็น ec_kd_* (public) · HR ยกเลิกเครื่องได้ → {revoked} → กลับหน้าจับคู่
+//   เห็นเฉพาะคนที่ HR ส่งเข้าเครื่องนี้ (ec_kiosk_assign · user 2026-12-25: HR สรรหาที่ถือแท็บเล็ตไม่ควรเห็นคนอื่น) · เซ็นแล้วหายใน 24 ชม.
 //   คิว 45 วินาที / จอง 90 วินาที — แท็บเล็ต 5 เครื่องที่ไซต์ใช้ IP เดียวกัน (guard: public 30 ครั้ง/นาที/IP)
 // ============================================================================
 import { supabase } from "../js/supabase-config.js";
@@ -69,7 +70,7 @@ function queue() {
         <div class="kx-kpi"><b>${doneToday.length}</b><span>เซ็นแล้ววันนี้</span></div></div>
       <label class="kx-search">🔍<input id="kxQ" placeholder="ค้นหาชื่อ / ตำแหน่ง" value="${esc(S.q)}" autocomplete="off"></label>
       <div class="kx-h">รอพนักงานเซ็น <em>${W.length}</em></div>
-      ${W.length ? `<div class="kx-grid">${W.map(c => card(c, false)).join("")}</div>` : `<div class="kx-empty">${q ? "ไม่พบชื่อที่ค้นหา" : "ไม่มีสัญญารอพนักงานเซ็น 🎉<br><small>สัญญาจะขึ้นที่นี่เมื่อผู้แทนบริษัทและพยานลงนามครบ</small>"}</div>`}
+      ${W.length ? `<div class="kx-grid">${W.map(c => card(c, false)).join("")}</div>` : `<div class="kx-empty">${q ? "ไม่พบชื่อที่ค้นหา" : "ยังไม่มีคนในคิวของเครื่องนี้<br><small>HR ส่งชื่อเข้าเครื่องได้จาก Akara Contract → เมนู “แท็บเล็ต” → “เพิ่มคนเข้าเครื่องนี้” · ขึ้นที่นี่เองภายใน 1 นาที</small>"}</div>`}
       ${D.length ? `<div class="kx-h">เซ็นแล้ววันนี้ <em>${D.length}</em> · แตะเพื่อแสดง QR อีกครั้ง</div><div class="kx-grid">${D.map(c => card(c, true)).join("")}</div>` : ""}
     </div>`;
   const qi = $("#kxQ"); qi.oninput = () => { S.q = qi.value; const p = qi.selectionStart; queue(); const n = $("#kxQ"); n.focus(); n.setSelectionRange(p, p); };

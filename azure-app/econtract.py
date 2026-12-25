@@ -64,6 +64,8 @@ def ensure(r):
         r.cur.execute(f"IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = '{ix}') {sql}")
     # โหมดแท็บเล็ต 4 เครื่อง (user 2026-12-25): เครื่องที่กำลังให้คนนี้เซ็น — กันสองเครื่องเปิดคนเดียวกัน
     r.cur.execute("IF COL_LENGTH('dbo.ec_emp', 'kiosk_device') IS NULL ALTER TABLE dbo.ec_emp ADD kiosk_device NVARCHAR(60) NULL, kiosk_at DATETIMEOFFSET NULL")
+    # แท็บเล็ตเห็นเฉพาะคนที่ HR ส่งเข้าเครื่องนั้น (user 2026-12-25: HR สรรหาที่ถือแท็บเล็ตไม่ควรเห็นคนอื่น) — id ใน ec_kiosk_dev
+    r.cur.execute("IF COL_LENGTH('dbo.ec_emp', 'kiosk_for') IS NULL ALTER TABLE dbo.ec_emp ADD kiosk_for BIGINT NULL, kiosk_for_at DATETIMEOFFSET NULL, kiosk_for_by NVARCHAR(200) NULL")
     _ready = True
 
 
@@ -221,7 +223,7 @@ def _state(c, e):
     return {"stage": st, "link_exp": _iso(exp), "expired": bool(st in ("link", "opened") and exp and exp < _now()),
             "link_at": _iso(e.get("link_at")), "link_by": e.get("link_by"), "opened_at": _iso(e.get("opened_at")),
             "signed_at": _iso(e.get("signed_at")), "pin": bool(e.get("pin_hash")), "dl": bool(e.get("dl_token")),
-            "dl_count": e.get("dl_count") or 0, "last_dl": _iso(e.get("last_dl"))}
+            "dl_count": e.get("dl_count") or 0, "last_dl": _iso(e.get("last_dl")), "kiosk_for": e.get("kiosk_for")}
 
 
 # ================================================================================ HR
@@ -329,12 +331,20 @@ def ec_kiosk_list(r):
     return _kiosk_rows(r)
 
 
-def _kiosk_rows(r):
-    out = []
-    for x in r.rows(None, """SELECT c.id, c.title_th, c.name_th, c.position_th, c.start_date, c.location, c.emp_code,
+KIOSK_KEEP_H = 24   # หลังพนักงานเซ็น ยังอยู่ในคิวเครื่องนั้นอีก 24 ชม. (ไว้แสดง QR ซ้ำ) แล้วหายเอง
+
+
+def _kiosk_rows(r, dev_id=None):
+    """dev_id = คิวของแท็บเล็ตเครื่องนั้นเท่านั้น (HR ส่งเข้าเครื่อง) · None = ทุกสัญญา (HR ที่มีสิทธิ์)"""
+    out, cut = [], _p(_now() - timedelta(hours=KIOSK_KEEP_H))
+    where, args = "c.status = N'signed'", []
+    if dev_id is not None:
+        where += " AND e.kiosk_for = ? AND (e.signed_at IS NULL OR e.signed_at > ?)"
+        args = [int(dev_id), cut]
+    for x in r.rows(None, f"""SELECT c.id, c.title_th, c.name_th, c.position_th, c.start_date, c.location, c.emp_code,
                                     e.opened_at, e.signed_at, e.sign_token, e.dl_count, e.kiosk_device, e.kiosk_at
                              FROM dbo.emp_contracts c LEFT JOIN dbo.ec_emp e ON e.contract_id = c.id
-                             WHERE c.status = N'signed' ORDER BY c.start_date DESC, c.id DESC"""):
+                             WHERE {where} ORDER BY c.start_date DESC, c.id DESC""", *args):
         st = "signed" if x.get("signed_at") else "opened" if x.get("opened_at") and x.get("sign_token") else "link" if x.get("sign_token") else "none"
         out.append({"id": x["id"], "name": _who(x), "position": x.get("position_th"), "start_date": _iso(x.get("start_date")),
                     "location": x.get("location"), "emp_code": x.get("emp_code"), "stage": st,
@@ -397,14 +407,51 @@ def _th(t):
 def ec_kiosk_devices(r):
     _hr(r)
     rows = r.rows(None, "SELECT id, name, created_at, created_by, paired_at, last_seen, revoked_at, pair_code, pair_exp FROM dbo.ec_kiosk_dev ORDER BY name, id")
+    q = {}
+    for x in _kiosk_assigned(r):
+        q.setdefault(x["dev"], []).append(x)
     out = []
     for x in rows:
         if not x.get("paired_at") and not x.get("revoked_at") and (_dt(x.get("pair_exp")) or _now()) < _now():
             continue   # รหัสจับคู่หมดอายุโดยไม่มีใครใช้ — ไม่ต้องแสดง
         out.append({"id": x["id"], "name": x["name"], "created_by": x.get("created_by"), "paired_at": _iso(x.get("paired_at")),
                     "last_seen": _iso(x.get("last_seen")), "revoked": bool(x.get("revoked_at")),
-                    "code": x.get("pair_code") if not x.get("paired_at") else None, "code_exp": _iso(x.get("pair_exp")) if not x.get("paired_at") else None})
+                    "code": x.get("pair_code") if not x.get("paired_at") else None, "code_exp": _iso(x.get("pair_exp")) if not x.get("paired_at") else None,
+                    "queue": q.get(x["id"], [])})
     return out
+
+
+def _kiosk_assigned(r):
+    cut = _p(_now() - timedelta(hours=KIOSK_KEEP_H))
+    return [{"dev": x["kiosk_for"], "id": x["id"], "name": _who(x), "start_date": _iso(x.get("start_date")), "signed_at": _iso(x.get("signed_at"))}
+            for x in r.rows(None, """SELECT c.id, c.title_th, c.name_th, c.start_date, e.kiosk_for, e.signed_at FROM dbo.ec_emp e
+                                     JOIN dbo.emp_contracts c ON c.id = e.contract_id
+                                     WHERE e.kiosk_for IS NOT NULL AND c.status = N'signed' AND (e.signed_at IS NULL OR e.signed_at > ?)
+                                     ORDER BY c.start_date, c.id""", cut)]
+
+
+@fn
+def ec_kiosk_assign(r, p_id, p_dev=None):
+    """HR ส่งสัญญาเข้าคิวแท็บเล็ตเครื่องหนึ่ง (p_dev = id) หรือเอาออก (p_dev = null) · หนึ่งสัญญาอยู่ได้เครื่องเดียว"""
+    _hr(r)
+    c = _contract(r, p_id)
+    if p_dev:
+        if c.get("status") != "signed":
+            raise E("ให้ผู้แทนบริษัทและพยานลงนามให้ครบก่อน แล้วค่อยส่งเข้าแท็บเล็ต")
+        d = (r.rows(None, "SELECT id, name FROM dbo.ec_kiosk_dev WHERE id = ? AND revoked_at IS NULL", int(p_dev)) or [None])[0]
+        if not d:
+            raise E("ไม่พบแท็บเล็ตเครื่องนี้ (อาจถูกยกเลิกแล้ว)")
+    e = _emp(r, p_id)
+    if e and e.get("signed_at") and p_dev:
+        raise E("พนักงานลงนามแล้ว")
+    if not e:
+        if not p_dev:
+            return {"ok": True}
+        r.cur.execute("INSERT INTO dbo.ec_emp (contract_id) VALUES (?)", int(p_id))
+    r.cur.execute("UPDATE dbo.ec_emp SET kiosk_for = ?, kiosk_for_at = ?, kiosk_for_by = ? WHERE contract_id = ?",
+                  int(p_dev) if p_dev else None, _p(_now()), _me(r), int(p_id))
+    _log(r, int(p_id), "kiosk_assign", _me(r), d["name"] if p_dev else "เอาออกจากแท็บเล็ต")
+    return {"ok": True}
 
 
 @fn
@@ -459,7 +506,16 @@ def ec_kd_list(r, p_dev):
     d = _device(r, p_dev)
     if not d:
         return REVOKED
-    return {"name": d["name"], "list": _kiosk_rows(r)}
+    return {"name": d["name"], "list": _kiosk_rows(r, d["id"])}
+
+
+def _mine(r, d, cid):
+    """สัญญานี้อยู่ในคิวของเครื่องนี้ไหม (ไม่อยู่ = ทำอะไรไม่ได้ · ตอบเหมือนกันทุกกรณี ไม่บอกว่ามีสัญญานี้หรือไม่)"""
+    e = _emp(r, int(cid))
+    return e if e and e.get("kiosk_for") == d["id"] else None
+
+
+NOT_MINE = {"refused": "คนนี้ไม่อยู่ในคิวของเครื่องนี้แล้ว — ให้ HR ส่งเข้าเครื่องจากหน้า แท็บเล็ต ใน Akara Contract"}
 
 
 @fn
@@ -467,6 +523,8 @@ def ec_kd_start(r, p_dev, p_id, p_force=False):
     d = _device(r, p_dev)
     if not d:
         return REVOKED
+    if not _mine(r, d, p_id):
+        return NOT_MINE
     try:
         t = _make_link(r, int(p_id), f"แท็บเล็ต: {d['name']}")
     except E as ex:
@@ -480,7 +538,7 @@ def ec_kd_beat(r, p_dev, p_id):
     d = _device(r, p_dev)
     if not d:
         return REVOKED
-    return _claim(r, int(p_id), d["name"], False, f"แท็บเล็ต: {d['name']}") if _emp(r, int(p_id)) else {"ok": False}
+    return _claim(r, int(p_id), d["name"], False, f"แท็บเล็ต: {d['name']}") if _mine(r, d, p_id) else {"ok": False}
 
 
 @fn
@@ -498,8 +556,10 @@ def ec_kd_dl(r, p_dev, p_id):
     d = _device(r, p_dev)
     if not d:
         return REVOKED
-    e = _emp(r, int(p_id))
-    if not e or not e.get("signed_at") or _dt(e["signed_at"]) < _now() - timedelta(hours=24):
+    e = _mine(r, d, p_id)
+    if not e:
+        return NOT_MINE
+    if not e.get("signed_at") or _dt(e["signed_at"]) < _now() - timedelta(hours=KIOSK_KEEP_H):
         return {"refused": "แสดง QR ได้เฉพาะคนที่เพิ่งเซ็นภายใน 24 ชั่วโมง — HR ส่งลิงก์ทาง LINE แทนได้"}
     return _make_dl(r, int(p_id), f"แท็บเล็ต: {d['name']}")
 
