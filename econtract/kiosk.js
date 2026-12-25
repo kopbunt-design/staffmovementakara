@@ -4,6 +4,9 @@
 //   → emp.js แจ้ง "done" → ล้าง iframe ทันที → QR ลิงก์ดาวน์โหลด (ec_emp_dl_link) ให้สแกนเก็บในมือถือ → นับถอยหลัง กลับคิว
 //   ว่าง 3 นาที → ถาม "ยังทำอยู่ไหม" 20 วินาที → ล้าง · ออกกลางคัน = กดค้าง 1.5 วินาที (กันพนักงานกดพลาด)
 //   ลิงก์ที่ส่งทาง LINE ไปแล้วยังใช้ได้ (ec_emp_link ไม่หมุนลิงก์ที่ยังไม่หมดอายุ) · ห้าม import js/app.js
+//   ไม่ต้องเข้าบัญชี HR (user 2026-12-25): จับคู่เครื่องครั้งเดียวด้วยรหัส 6 หลักจากหน้าตั้งค่า Akara Contract (ec_kd_pair)
+//   → token เก็บในเครื่อง · ทุกคำสั่งเป็น ec_kd_* (public) · HR ยกเลิกเครื่องได้ → {revoked} → กลับหน้าจับคู่
+//   คิว 45 วินาที / จอง 90 วินาที — แท็บเล็ต 5 เครื่องที่ไซต์ใช้ IP เดียวกัน (guard: public 30 ครั้ง/นาที/IP)
 // ============================================================================
 import { supabase } from "../js/supabase-config.js";
 import { LOC, thLong } from "../js/emp-contract-doc.js";
@@ -12,21 +15,31 @@ const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": 
 const $ = s => document.querySelector(s);
 const kx = $("#kx");
 const rpc = async (fn, args = {}) => { const { data, error } = await supabase.rpc(fn, args); if (error) throw new Error(error.message); return data; };
+// คำสั่งของเครื่องที่จับคู่แล้ว: แนบ token · ถูกยกเลิก → ล้าง token กลับหน้าจับคู่ · refused → error ข้อความไทย
+class Revoked extends Error {}
+const kd = async (fn, args = {}) => {
+  const d = await rpc(fn, { p_dev: dev()?.token || "", ...args });
+  if (d?.revoked) { unpair(d.revoked); throw new Revoked(d.revoked); }
+  if (d?.refused) throw new Error(d.refused);
+  return d;
+};
 const today = () => new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10);
 const days = d => d ? Math.round((Date.parse(d.slice(0, 10)) - Date.parse(today())) / 864e5) : null;
 const ini = n => String(n || "").replace(/^(นาย|นางสาว|นาง)\s*/, "").trim().slice(0, 1) || "?";
 const bare = n => String(n || "").replace(/^(นาย|นางสาว|นาง)\s*/, "");
-const IDLE_S = 180, IDLE_ASK = 20, DONE_S = 120;
+const IDLE_S = 180, IDLE_ASK = 20, DONE_S = 120, POLL_S = 45, BEAT_S = 90;
 
 const S = { list: [], q: "", cur: null, lastAct: 0, idle: 0, timer: null, wake: null, poll: null, beat: null };
-// ---------------------------------------------------------------- เครื่องนี้ (ตั้งครั้งเดียว · เก็บในเครื่อง): ชื่อ + รหัสออก 4 หลักของ HR
+// ---------------------------------------------------------------- เครื่องนี้ (จับคู่ครั้งเดียว · เก็บในเครื่อง): token + ชื่อเครื่อง (จาก HR) + รหัสออก 4 หลักของ HR
 const DEV_KEY = "ecKioskDevice";
 const dev = () => { try { return JSON.parse(localStorage.getItem(DEV_KEY) || "null"); } catch { return null; } };
 function toast(m, t = "") { const el = document.createElement("div"); el.className = `ee-toast ${t === "error" ? "err" : ""}`; el.textContent = m; $("#eeToasts").appendChild(el); setTimeout(() => el.remove(), 4500); }
 
 // ---------------------------------------------------------------- คิว
 async function load() {
-  S.list = await rpc("ec_kiosk_list");
+  const d = await kd("ec_kd_list");
+  if (d.name && d.name !== dev()?.name) localStorage.setItem(DEV_KEY, JSON.stringify({ ...dev(), name: d.name }));
+  S.list = d.list || [];
   queue();
 }
 function queue() {
@@ -48,8 +61,8 @@ function queue() {
       <span class="t"><b>${esc(c.name)}</b><span>${esc(c.position || "")} · เริ่ม ${esc(thLong(c.start_date))}${c.location ? ` · ${esc(LOC[c.location]?.label || "")}` : ""}</span>
       <span class="kx-tags">${when}${st}</span></span><span class="kx-go">${done ? "QR" : "›"}</span></button>`; };
   const W = wait.filter(match), D = doneToday.filter(match);
-  kx.innerHTML = `<header class="kx-top"><span class="pc-a">A</span><h1>โหมดแท็บเล็ต · ลงนามสัญญาจ้าง<small>แตะชื่อพนักงาน แล้วส่งแท็บเล็ตให้เซ็น · คิวอัปเดตเองทุก 15 วินาที</small></h1>
-      <button id="kxDev" title="เปลี่ยนชื่อเครื่อง / รหัสออก">📱 ${esc(dev()?.name || "")}</button><button id="kxFs">⛶ เต็มจอ</button><a href="/econtract/#/employee">กลับ Akara Contract</a></header>
+  kx.innerHTML = `<header class="kx-top"><span class="pc-a">A</span><h1>โหมดแท็บเล็ต · ลงนามสัญญาจ้าง<small>แตะชื่อพนักงาน แล้วส่งแท็บเล็ตให้เซ็น · คิวอัปเดตเอง</small></h1>
+      <button id="kxDev" title="ตั้งค่าเครื่อง (HR)">📱 ${esc(dev()?.name || "")}</button><button id="kxFs">⛶ เต็มจอ</button></header>
     <div class="kx-wrap">
       <div class="kx-kpis"><div class="kx-kpi"><b>${wait.length}</b><span>รอพนักงานเซ็น</span></div>
         <div class="kx-kpi gold"><b>${soon}</b><span>เริ่มงานภายใน 7 วัน</span></div>
@@ -61,9 +74,9 @@ function queue() {
     </div>`;
   const qi = $("#kxQ"); qi.oninput = () => { S.q = qi.value; const p = qi.selectionStart; queue(); const n = $("#kxQ"); n.focus(); n.setSelectionRange(p, p); };
   $("#kxFs").onclick = fullscreen;
-  $("#kxDev").onclick = () => askCode("ใส่รหัสออกของเครื่องนี้ เพื่อเปลี่ยนการตั้งค่า", () => deviceSetup(queue));
+  $("#kxDev").onclick = () => askCode("ใส่รหัสออกของเครื่องนี้ เพื่อเปลี่ยนการตั้งค่า", devMenu);
   S.poll = setInterval(() => { if (!S.cur && !document.querySelector(".kx-sheet, .kx-pad") && document.visibilityState === "visible")
-    rpc("ec_kiosk_list").then(l => { S.list = l; if (!S.cur && !document.querySelector(".kx-sheet, .kx-pad")) queue(); }).catch(() => {}); }, 15000);
+    kd("ec_kd_list").then(d => { S.list = d.list || []; if (!S.cur && !document.querySelector(".kx-sheet, .kx-pad")) queue(); }).catch(() => {}); }, POLL_S * 1000);
   kx.querySelectorAll("[data-id]").forEach(b => b.onclick = () => { const c = S.list.find(x => x.id === +b.dataset.id); c.stage === "signed" ? done(c, true) : sheet(c); });
   if (S.q) { const n = $("#kxQ"); n.focus(); n.setSelectionRange(n.value.length, n.value.length); }
 }
@@ -84,13 +97,12 @@ function sheet(c) {
     const b = el.querySelector("#kxGo"); b.disabled = true; b.innerHTML = '<span class="pc-spin"></span> กำลังเตรียม…';
     fullscreen(); keepAwake();
     try {
-      const t = await rpc("ec_emp_link", { p_id: c.id });
-      const k = await rpc("ec_kiosk_claim", { p_id: c.id, p_device: dev().name, p_force: !!busy });
+      const k = await kd("ec_kd_start", { p_id: c.id, p_force: !!busy });
       if (k.busy) { el.remove(); toast(`${k.busy} เพิ่งเปิดคนนี้ไป — เลือกคนอื่น`, "error"); return load(); }
       if (k.signed) { el.remove(); toast("คนนี้เซ็นแล้ว"); return load(); }
-      el.remove(); run(c, t.token);
+      el.remove(); run(c, k.token);
     }
-    catch (e) { b.disabled = false; b.textContent = "เริ่มให้พนักงานเซ็น →"; toast(e.message, "error"); }
+    catch (e) { el.remove(); if (!(e instanceof Revoked)) { toast(e.message, "error"); load().catch(() => {}); } }
   };
 }
 function run(c, token) {
@@ -100,7 +112,7 @@ function run(c, token) {
     <iframe id="kxFrame" title="ลงนามสัญญาจ้างงาน" src="/econtract/emp.html?t=${encodeURIComponent(token)}&kiosk=1"></iframe></div>`;
   holdToExit($("#kxExit"), () => askCode("HR ใส่รหัสออก 4 หลัก", () => { toast("ออกแล้ว — ลายเซ็นยังไม่ถูกบันทึก"); back(); }));
   S.timer = setInterval(idleTick, 1000);
-  S.beat = setInterval(() => rpc("ec_kiosk_claim", { p_id: c.id, p_device: dev().name }).catch(() => {}), 60000);
+  S.beat = setInterval(() => kd("ec_kd_beat", { p_id: c.id }).catch(() => {}), BEAT_S * 1000);
   lockOn();
 }
 // ---------------------------------------------------------------- ล็อกหน้าจอระหว่างพนักงานเซ็น: กดย้อนกลับ / ปัดย้อน / รีเฟรช / ปิดแท็บ ไม่หลุด
@@ -140,27 +152,56 @@ function askCode(title, ok) {
   draw(); document.body.appendChild(el);
 }
 
-// ---------------------------------------------------------------- ตั้งค่าเครื่อง (ครั้งแรก): เลือกเครื่องที่ 1–5 + รหัสออก
-function deviceSetup(after) {
-  const cur = dev() || {};
-  let name = cur.name || "", c1 = "";
-  const el = document.createElement("div"); el.className = "kx-sheet kx-pad";
-  const step1 = () => { el.innerHTML = `<div><h2>ตั้งค่าแท็บเล็ตเครื่องนี้</h2><p>ทำครั้งเดียว · ใช้ชื่อนี้บอกเครื่องอื่นว่าเครื่องนี้กำลังให้ใครเซ็นอยู่</p>
-      <div class="kx-devs">${[1, 2, 3, 4, 5].map(n => `<button data-n="แท็บเล็ต ${n}" class="${name === `แท็บเล็ต ${n}` ? "on" : ""}">📱<b>${n}</b></button>`).join("")}</div>
-      <input class="kx-in" id="kxName" placeholder="หรือพิมพ์ชื่อเอง เช่น แท็บเล็ตพิจิตร" value="${esc(name)}" maxlength="40">
-      <button class="pc-btn" id="kxNext" style="margin-top:14px">ถัดไป: ตั้งรหัสออก →</button>${cur.name ? `<button class="ee-back" data-x>ยกเลิก</button>` : ""}</div>`;
-    el.querySelectorAll("[data-n]").forEach(b => b.onclick = () => { name = b.dataset.n; el.querySelector("#kxName").value = name; el.querySelectorAll("[data-n]").forEach(x => x.classList.toggle("on", x === b)); });
-    el.querySelector("#kxName").oninput = e => { name = e.target.value.trim(); };
-    el.querySelector("#kxNext").onclick = () => name ? pad("ตั้งรหัสออก 4 หลัก (ของ HR — ไม่บอกพนักงาน)", v => { c1 = v; pad("ใส่รหัสออกอีกครั้ง", v2 => v2 === c1 ? save() : (toast("รหัสไม่ตรงกัน ลองใหม่", "error"), step1())); }) : toast("เลือกเครื่อง หรือพิมพ์ชื่อ", "error");
-    el.querySelector("[data-x]")?.addEventListener("click", () => el.remove()); };
-  const pad = (title, ok) => { let v = "";
-    const draw = () => { el.innerHTML = `<div><h2 style="font-size:18px">${esc(title)}</h2><div class="kx-dots">${[0, 1, 2, 3].map(i => `<i class="${i < v.length ? "on" : ""}"></i>`).join("")}</div>
-      <div class="kx-keys">${[1, 2, 3, 4, 5, 6, 7, 8, 9, "", 0, "⌫"].map(k => k === "" ? "<span></span>" : `<button data-k="${k}">${k}</button>`).join("")}</div><button class="ee-back" data-b>‹ ย้อนกลับ</button></div>`;
-      el.querySelectorAll("[data-k]").forEach(b => b.onclick = () => { const k = b.dataset.k; v = k === "⌫" ? v.slice(0, -1) : (v + k).slice(0, 4); if (v.length === 4) return ok(v); draw(); });
-      el.querySelector("[data-b]").onclick = step1; };
-    draw(); };
-  const save = () => { localStorage.setItem(DEV_KEY, JSON.stringify({ name: name.slice(0, 40), code: c1 })); el.remove(); toast(`ตั้งค่าแล้ว · ${name}`, "success"); after?.(); };
-  document.body.appendChild(el); step1();
+// ---------------------------------------------------------------- จับคู่เครื่อง (ครั้งแรก): รหัส 6 หลักจาก HR → ตั้งรหัสออก 4 หลัก
+const keys = (n, v) => `<div class="kx-dots">${Array.from({ length: n }, (_, i) => `<i class="${i < v.length ? "on" : ""}"></i>`).join("")}</div>
+  <div class="kx-keys">${[1, 2, 3, 4, 5, 6, 7, 8, 9, "", 0, "⌫"].map(k => k === "" ? "<span></span>" : `<button data-k="${k}">${k}</button>`).join("")}</div>`;
+function pairScreen(after, why = "") {
+  stopTimers(); S.cur = null; lockOff();
+  let v = "", busy = false;
+  const draw = (msg = why, bad = false) => {
+    kx.innerHTML = `<div class="kx-pair"><div class="ee-card ee-center"><span class="pc-a" style="margin:0 auto 10px">A</span>
+      <h2>จับคู่แท็บเล็ตเครื่องนี้</h2>
+      <p class="ee-sub">HR เปิด <b>Akara Contract → ตั้งค่า → แท็บเล็ต</b> กด “จับคู่แท็บเล็ต” แล้วใส่รหัส 6 หลักที่ขึ้นบนจอ<br><small>ทำครั้งเดียว ไม่ต้องเข้าบัญชี HR บนเครื่องนี้</small></p>
+      ${msg ? `<p class="kx-msg ${bad ? "bad" : ""}">${esc(msg)}</p>` : ""}
+      <div class="kx-pad-in">${keys(6, v)}</div>${busy ? `<p class="ee-sub"><span class="pc-spin"></span> กำลังจับคู่…</p>` : ""}</div></div>`;
+    kx.querySelectorAll("[data-k]").forEach(b => b.onclick = () => { if (busy) return; const k = b.dataset.k;
+      v = k === "⌫" ? v.slice(0, -1) : (v + k).slice(0, 6); if (v.length === 6) return go(); draw(""); });
+  };
+  const go = async () => {
+    busy = true; draw("");
+    try {
+      const d = await rpc("ec_kd_pair", { p_code: v });
+      if (!d?.token) throw new Error("จับคู่ไม่สำเร็จ");
+      setCode(d.name, c => { localStorage.setItem(DEV_KEY, JSON.stringify({ name: d.name, token: d.token, code: c })); toast(`จับคู่แล้ว · ${d.name}`); after?.(); });
+    } catch (e) { busy = false; v = ""; draw(/ไม่ถูกต้อง|หมดอายุ/.test(e.message) ? e.message : `จับคู่ไม่สำเร็จ: ${e.message}`, true); }
+  };
+  draw();
+}
+// รหัสออก 4 หลักของ HR (ใช้ออกกลางคัน / เปิดตั้งค่าเครื่อง) — เก็บในเครื่องนี้เท่านั้น
+function setCode(name, ok) {
+  let v = "", c1 = "";
+  const draw = (title, bad) => {
+    kx.innerHTML = `<div class="kx-pair"><div class="ee-card ee-center"><p class="kx-msg">📱 ${esc(name)}</p><h2 style="font-size:19px">${esc(title)}</h2>
+      ${bad ? `<p class="kx-msg bad">รหัสไม่ตรงกัน ลองใหม่</p>` : `<p class="ee-sub">ไว้ให้ HR ออกจากหน้าเซ็นกลางคัน — ไม่ต้องบอกพนักงาน</p>`}<div class="kx-pad-in">${keys(4, v)}</div></div></div>`;
+    kx.querySelectorAll("[data-k]").forEach(b => b.onclick = () => { const k = b.dataset.k; v = k === "⌫" ? v.slice(0, -1) : (v + k).slice(0, 4);
+      if (v.length < 4) return draw(title);
+      if (!c1) { c1 = v; v = ""; return draw("ใส่รหัสออกอีกครั้ง"); }
+      if (v === c1) return ok(v);
+      c1 = ""; v = ""; draw("ตั้งรหัสออก 4 หลัก (ของ HR)", true); });
+  };
+  draw("ตั้งรหัสออก 4 หลัก (ของ HR)");
+}
+function unpair(msg) { const d = dev(); if (d) localStorage.setItem(DEV_KEY, JSON.stringify({ ...d, token: "" })); pairScreen(() => load(), msg); }
+function devMenu() {
+  const el = document.createElement("div"); el.className = "kx-sheet";
+  el.innerHTML = `<div><h2>📱 ${esc(dev()?.name || "")}</h2><p>ชื่อเครื่องตั้งจากหน้าตั้งค่า Akara Contract</p>
+    <button class="pc-btn" data-c style="width:100%;justify-content:center">เปลี่ยนรหัสออก</button>
+    <button class="ee-back" data-u style="color:#B42318">ยกเลิกการจับคู่เครื่องนี้</button><button class="ee-back" data-x>ปิด</button></div>`;
+  document.body.appendChild(el);
+  el.onclick = e => { if (e.target === el) el.remove(); };
+  el.querySelector("[data-x]").onclick = () => el.remove();
+  el.querySelector("[data-c]").onclick = () => { el.remove(); stopTimers(); setCode(dev().name, c => { localStorage.setItem(DEV_KEY, JSON.stringify({ ...dev(), code: c })); toast("เปลี่ยนรหัสออกแล้ว"); load().catch(e => toast(e.message, "error")); }); };
+  el.querySelector("[data-u]").onclick = () => { if (!confirm("ยกเลิกการจับคู่? ต้องขอรหัส 6 หลักใหม่จาก HR เพื่อใช้เครื่องนี้อีก")) return; el.remove(); localStorage.removeItem(DEV_KEY); pairScreen(() => load()); };
 }
 function holdToExit(btn, fn) {
   let t = null;
@@ -204,16 +245,15 @@ async function done(c, again) {
   let n = DONE_S; const cnt = () => { const x = $("#kxCnt"); if (x) x.textContent = `กลับหน้าคิวอัตโนมัติใน ${n} วินาที`; };
   cnt(); S.timer = setInterval(() => { n--; cnt(); if (n <= 0) back(); }, 1000);
   try {
-    const [d, qrcode] = await Promise.all([rpc("ec_emp_dl_link", { p_id: c.id }), loadQr()]);
+    const [d, qrcode] = await Promise.all([kd("ec_kd_dl", { p_id: c.id }), loadQr()]);
     const url = `${location.origin}/econtract/emp.html?t=${d.token}`, qr = qrcode(0, "M"); qr.addData(url); qr.make();
     $("#kxQr").innerHTML = `${qr.createSvgTag({ cellSize: 6, margin: 2, scalable: true })}<span>ไม่สะดวกสแกนตอนนี้? HR ส่งลิงก์ทาง LINE ให้ภายหลังได้จากหน้าสัญญาจ้าง</span>`;
   } catch (e) { const x = $("#kxQr"); if (x) x.innerHTML = `<span style="padding:30px 10px">สร้าง QR ไม่ได้ (${esc(e.message)})<br>HR ส่งลิงก์ดาวน์โหลดทาง LINE แทนได้</span>`; }
-  if (!again && c.emp_code) import("../js/annual-folder.js").then(m => m.fileInBackground(`ec:${c.id}`, (msg, t) => t === "error" && console.warn(msg))).catch(() => {});
 }
 function back() {
-  if (S.cur) rpc("ec_kiosk_release", { p_id: S.cur.id, p_device: dev()?.name }).catch(() => {});
+  if (S.cur) kd("ec_kd_release", { p_id: S.cur.id }).catch(() => {});
   stopTimers(); S.cur = null; S.q = ""; lockOff();
-  load().catch(e => toast(e.message, "error"));
+  load().catch(e => { if (!(e instanceof Revoked)) toast(e.message, "error"); });
 }
 function stopTimers() { clearInterval(S.timer); clearInterval(S.idleIv); clearInterval(S.poll); clearInterval(S.beat); $("#kxIdle")?.remove(); }
 
@@ -224,18 +264,13 @@ document.addEventListener("visibilitychange", () => { if (document.visibilitySta
 
 // ---------------------------------------------------------------- เริ่ม
 // พังเงียบ = จอเปล่า (2026-12-25 เกิดจริง) → บอกสาเหตุบนจอแทน
-const showErr = m => { if (!document.querySelector(".kx-sheet") && !kx.querySelector(".kx-card, .kx-run, .kx-done"))
+const showErr = m => { if (!document.querySelector(".kx-sheet") && !kx.querySelector(".kx-card, .kx-run, .kx-done, .kx-pair"))
   kx.innerHTML = `<div class="ee-main"><section class="ee-card ee-center"><h2>เปิดโหมดแท็บเล็ตไม่สำเร็จ</h2><p class="ee-sub">${esc(m)}</p><button class="pc-btn" onclick="location.reload()">ลองใหม่</button></section></div>`; };
 window.addEventListener("error", e => showErr(e.message || "ข้อผิดพลาดไม่ทราบสาเหตุ"));
 window.addEventListener("unhandledrejection", e => showErr(e.reason?.message || String(e.reason || "")));
 (async function boot() {
-  const { data: { session } } = await supabase.auth.getSession();
-  if (!session) { kx.innerHTML = `<div class="ee-main"><section class="ee-card ee-center"><h2>กรุณาเข้าสู่ระบบ HR บนแท็บเล็ตนี้ก่อน</h2><p class="ee-sub">โหมดแท็บเล็ตใช้บัญชี HR ที่มีสิทธิ์ทำสัญญาจ้าง</p><a class="pc-btn" href="/">ไปหน้าเข้าสู่ระบบ</a></section></div>`; return; }
-  const { data: perms } = await supabase.rpc("my_permissions");
-  const P = new Set((perms || []).map(p => typeof p === "string" ? p : p.perm_key || p.key));
-  if (!P.has("data.empcontract.write")) { kx.innerHTML = `<div class="ee-main"><section class="ee-card ee-center"><h2>บัญชีนี้ไม่มีสิทธิ์ทำสัญญาจ้าง</h2><p class="ee-sub">ให้ Admin เพิ่มสิทธิ์ที่ User Management</p></section></div>`; return; }
-  if (!dev()?.name) await new Promise(res => { kx.innerHTML = ""; deviceSetup(res); });
-  try { await load(); } catch (e) { kx.innerHTML = `<div class="ee-main"><section class="ee-card ee-center"><h2>โหลดไม่สำเร็จ</h2><p class="ee-sub">${esc(e.message)}</p></section></div>`; return; }
+  if (!dev()?.token) { await new Promise(res => pairScreen(res)); }
+  try { await load(); } catch (e) { if (e instanceof Revoked) return; kx.innerHTML = `<div class="ee-main"><section class="ee-card ee-center"><h2>โหลดไม่สำเร็จ</h2><p class="ee-sub">${esc(e.message)}</p><button class="pc-btn" onclick="location.reload()">ลองใหม่</button></section></div>`; return; }
   const id = +new URLSearchParams(location.search).get("id");
   if (id) { history.replaceState(null, "", location.pathname); const c = S.list.find(x => x.id === id); if (c) c.stage === "signed" ? done(c, true) : sheet(c); }
 })();

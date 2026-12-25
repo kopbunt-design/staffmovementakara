@@ -117,15 +117,21 @@ Must NOT import `js/app.js`. HR app `navigate("empcontract")` redirects; old lin
 Routes `#/overview` (every unfinished contract with its **next step** — `flow()`: draft → company signer → witness → employee → deliver
 (download link + emp code for the folder) — and a one-tap action: copy LINE message, download link, e-mail reminder), `#/list[/<group>]`,
 `#/sign` (mine to sign), `#/employee`, `#/c/<id>` / `#/new` (form left, live A4 preview right, sticky action bar), `#/settings` (mail templates).
-**Tablet mode** `econtract/kiosk.html` + `kiosk.js` (user 2026-12-25: HR has a shared tablet): HR logged in on the tablet → queue
-(`ec_kiosk_list`, no salary) sorted by start date → tap → "hand the tablet to …" → full screen + wake lock → `emp.html?kiosk=1` in an iframe
+**Tablet mode** `econtract/kiosk.html` + `kiosk.js` (user 2026-12-25: HR has a shared tablet). **No HR login on the tablet** (user, same day):
+Settings → "📱 แท็บเล็ต" → "จับคู่แท็บเล็ต" (name แท็บเล็ต 1–5 or typed) → `ec_kiosk_pair_new` gives a 6-digit code (10 min, single use) → the tablet
+types it (`ec_kd_pair`, wrong code = `{error}` so guard counts guessing) → long-lived token in localStorage `ecKioskDevice` {name, token, code};
+only its sha256 is stored (`ec_kiosk_dev`). Device RPCs `ec_kd_list/start/beat/release/dl` (public, `^ec_kd_` in `LINK_RPC`) can only list the queue
+(no salary/ID), open the sign link + claim, and make the download QR for someone signed ≤ 24 h ago; unknown/revoked token → `{revoked}` (not an
+error, so a revoked tablet polling doesn't get the site IP banned) → tablet clears the token and shows the pairing screen. HR revokes on the same card
+(`ec_kiosk_revoke`). Polling 45 s / claim heartbeat 90 s — 5 tablets at the site share one IP and guard allows 30 public calls/min. The tablet no longer
+files the PDF (no session) — it is filed when HR opens the contract or via "เก็บ PDF ที่ค้าง". Queue sorted by start date → tap → "hand the tablet to …" → full screen + wake lock → `emp.html?kiosk=1` in an iframe
 (emp.js posts `act` / `done` to the parent) → on done the iframe is dropped and a **QR of the download link** is shown for the employee to scan
 with their phone (PIN still needed) → back to the queue after 120 s. 3 min idle → 20 s "still there?" → cleared; leaving mid-way = hold 1.5 s.
 A LINE link already sent stays valid (`ec_emp_link` reuses an unexpired token).
-**5 tablets + lock-down** (user 2026-12-25): first run asks the tablet's name (แท็บเล็ต 1–5 or typed) and a 4-digit HR exit code
-(localStorage `ecKioskDevice`, changing it needs the code). Starting a person claims them (`ec_kiosk_claim`, heartbeat every 60 s, free after
+**5 tablets + lock-down** (user 2026-12-25): after pairing the tablet asks a 4-digit HR exit code (kept only on the device; the 📱 button →
+code → change code / unpair). Starting a person claims them (`ec_kd_start`, heartbeat every 90 s, free after
 3 min silence / on sign / `ec_kiosk_release`; columns `ec_emp.kiosk_device/kiosk_at`); other tablets show "กำลังเซ็นที่ แท็บเล็ต N" and can take over
-only after confirming. Queue refreshes every 15 s. While an employee signs: Back is trapped (pushState + popstate), reload/close asks
+only after confirming. Queue refreshes every 45 s. While an employee signs: Back is trapped (pushState + popstate), reload/close asks
 (beforeunload), no pull-to-refresh / long-press, losing full screen shows "แตะเพื่อทำต่อ", leaving = hold 1.5 s + HR code on a big keypad.
 OS-level pinning (iPad Guided Access / Android screen pinning) is still recommended — a web page can't block the Home gesture.
 

@@ -97,8 +97,10 @@ body.kx-locked { touch-action: pan-x pan-y; -webkit-user-select: none; user-sele
 .kx-keys { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
 .kx-keys button { height: 62px; border-radius: 16px; border: 1px solid var(--line); background: #F7F8FB; font-size: 24px; font-weight: 600; color: var(--navy); cursor: pointer; }
 .kx-keys button:active { background: var(--info-bg); transform: scale(.97); }
-.kx-devs { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; margin-bottom: 12px; }
-.kx-devs button { border: 2px solid var(--line); background: #fff; border-radius: 16px; padding: 12px 0; cursor: pointer; font-size: 18px; display: flex; flex-direction: column; align-items: center; gap: 2px; }
-.kx-devs button b { font-size: 22px; color: var(--navy); }
-.kx-devs button.on { border-color: var(--gold); background: #FFF8E4; }
-.kx-in { width: 100%; height: 46px; border: 1.5px solid var(--line); border-radius: 12px; padding: 0 14px; font-size: 15px; }
+/* จับคู่เครื่อง (ไม่ต้องเข้าบัญชี HR) */
+.kx-pair { min-height: 100vh; min-height: 100dvh; display: grid; place-items: center; padding: 24px; background: linear-gradient(160deg, #1D2B4F, #2C3F6E); }
+.kx-pair .ee-card { width: min(420px, 100%); }
+.kx-pair h2 { margin: 0 0 6px; }
+.kx-pad-in { margin-top: 6px; }
+.kx-msg { margin: 10px 0 0; font-weight: 600; color: var(--navy); }
+.kx-msg.bad { color: var(--bad); }

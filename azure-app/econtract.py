@@ -26,7 +26,8 @@ from datetime import datetime, timedelta, timezone
 from hooks import HookError as E
 
 FUNCS = {}
-PUBLIC = {"ec_emp_open", "ec_emp_sign", "ec_emp_download", "ec_emp_setpin"}
+PUBLIC = {"ec_emp_open", "ec_emp_sign", "ec_emp_download", "ec_emp_setpin",
+          "ec_kd_pair", "ec_kd_list", "ec_kd_start", "ec_kd_beat", "ec_kd_release", "ec_kd_dl"}
 LINK_DAYS = 14
 MAX_TRIES, LOCK_MIN = 5, 30
 
@@ -35,6 +36,10 @@ _DDL = {
         link_at DATETIMEOFFSET NULL, link_by NVARCHAR(200) NULL, opened_at DATETIMEOFFSET NULL, sig NVARCHAR(MAX) NULL,
         signed_at DATETIMEOFFSET NULL, pin_hash NVARCHAR(200) NULL, pin_at DATETIMEOFFSET NULL, dl_token NVARCHAR(80) NULL,
         dl_at DATETIMEOFFSET NULL, dl_by NVARCHAR(200) NULL, dl_count INT NULL, last_dl DATETIMEOFFSET NULL""",
+    # แท็บเล็ตที่จับคู่แล้ว (ไม่ต้อง login บัญชี HR — user 2026-12-25) · เก็บแค่ hash ของ token
+    "ec_kiosk_dev": """id BIGINT IDENTITY(1,1) NOT NULL PRIMARY KEY, name NVARCHAR(60) NOT NULL, token_hash NVARCHAR(100) NULL,
+        pair_code NVARCHAR(10) NULL, pair_exp DATETIMEOFFSET NULL, created_at DATETIMEOFFSET NOT NULL, created_by NVARCHAR(200) NULL,
+        paired_at DATETIMEOFFSET NULL, last_seen DATETIMEOFFSET NULL, revoked_at DATETIMEOFFSET NULL""",
     "ec_emp_try": "id BIGINT IDENTITY(1,1) NOT NULL PRIMARY KEY, contract_id BIGINT NOT NULL, at DATETIMEOFFSET NOT NULL",
     "ec_emp_log": """id BIGINT IDENTITY(1,1) NOT NULL PRIMARY KEY, contract_id BIGINT NOT NULL, at DATETIMEOFFSET NOT NULL,
         action NVARCHAR(30) NOT NULL, who NVARCHAR(200) NULL, detail NVARCHAR(500) NULL""",
@@ -252,6 +257,10 @@ def _filed(r, cid):
 def ec_emp_link(r, p_id, p_rotate=False):
     """ลิงก์ให้พนักงานเซ็น — ต้องให้ผู้แทนบริษัท + พยานลงนามครบก่อน (พนักงานเซ็นหลังสุด)"""
     _hr(r)
+    return _make_link(r, p_id, _me(r), p_rotate)
+
+
+def _make_link(r, p_id, who, p_rotate=False):
     c = _contract(r, p_id)
     if c["status"] != "signed":
         raise E("ให้ผู้แทนบริษัทและพยานลงนามให้ครบก่อน แล้วค่อยส่งให้พนักงานเซ็น")
@@ -264,7 +273,6 @@ def ec_emp_link(r, p_id, p_rotate=False):
     if e and e.get("sign_token") and not p_rotate and exp and exp > _now():
         return {"token": e["sign_token"], "exp": _iso(exp), "new": False}
     tok, exp = secrets.token_urlsafe(36), _now() + timedelta(days=LINK_DAYS)
-    who = _me(r)
     if e:
         r.cur.execute("UPDATE dbo.ec_emp SET sign_token = ?, sign_exp = ?, link_at = ?, link_by = ?, opened_at = NULL WHERE contract_id = ?",
                       tok, _p(exp), _p(_now()), who, p_id)
@@ -278,12 +286,16 @@ def ec_emp_link(r, p_id, p_rotate=False):
 @fn
 def ec_emp_dl_link(r, p_id, p_rotate=False):
     _hr(r)
+    return _make_dl(r, p_id, _me(r), p_rotate)
+
+
+def _make_dl(r, p_id, who, p_rotate=False):
     e = _emp(r, p_id)
     if not e or not e.get("signed_at"):
         raise E("พนักงานยังไม่ได้ลงนาม")
     if e.get("dl_token") and not p_rotate:
         return {"token": e["dl_token"], "new": False}
-    tok, who = secrets.token_urlsafe(36), _me(r)
+    tok = secrets.token_urlsafe(36)
     r.cur.execute("UPDATE dbo.ec_emp SET dl_token = ?, dl_at = ?, dl_by = ? WHERE contract_id = ?", tok, _p(_now()), who, p_id)
     _log(r, p_id, "dl_rotate" if e.get("dl_token") else "dl_new", who)
     return {"token": tok, "new": True}
@@ -314,6 +326,10 @@ def ec_emp_unlock(r, p_id):
 def ec_kiosk_list(r):
     """โหมดแท็บเล็ต (econtract/kiosk.html): สัญญาที่ผู้แทน+พยานลงนามครบ + สถานะพนักงาน · ไม่ส่งเงินเดือน/เลขบัตร"""
     _hr(r)
+    return _kiosk_rows(r)
+
+
+def _kiosk_rows(r):
     out = []
     for x in r.rows(None, """SELECT c.id, c.title_th, c.name_th, c.position_th, c.start_date, c.location, c.emp_code,
                                     e.opened_at, e.signed_at, e.sign_token, e.dl_count, e.kiosk_device, e.kiosk_at
@@ -339,6 +355,10 @@ def _busy(e):
 def ec_kiosk_claim(r, p_id, p_device, p_force=False):
     """แท็บเล็ตจองคนที่กำลังเซ็น (เรียกตอนเริ่ม + ทุก 1 นาที) · เครื่องอื่นจองอยู่ → {busy: ชื่อเครื่อง} เว้นแต่ p_force"""
     _hr(r)
+    return _claim(r, p_id, p_device, p_force, _me(r))
+
+
+def _claim(r, p_id, p_device, p_force, who):
     dev = str(p_device or "").strip()[:60] or "แท็บเล็ต"
     e = _emp(r, p_id)
     if not e:
@@ -350,7 +370,7 @@ def ec_kiosk_claim(r, p_id, p_device, p_force=False):
         return {"busy": b}
     r.cur.execute("UPDATE dbo.ec_emp SET kiosk_device = ?, kiosk_at = ? WHERE contract_id = ?", dev, _p(_now()), p_id)
     if b != dev:
-        _log(r, p_id, "kiosk", _me(r), dev)
+        _log(r, p_id, "kiosk", who, dev)
     return {"ok": True}
 
 
@@ -360,6 +380,128 @@ def ec_kiosk_release(r, p_id, p_device):
     r.cur.execute("UPDATE dbo.ec_emp SET kiosk_device = NULL, kiosk_at = NULL WHERE contract_id = ? AND kiosk_device = ?",
                   p_id, str(p_device or "").strip()[:60])
     return {"ok": True}
+
+
+# ================================================================================ แท็บเล็ตแบบจับคู่ (ไม่ต้อง login)
+#   HR สร้างรหัส 6 หลัก (ec_kiosk_pair_new, อายุ 10 นาที) → แท็บเล็ตใส่รหัส (ec_kd_pair) → ได้ token เก็บในเครื่อง
+#   token ทำได้แค่: ดูคิว (ไม่มีเงินเดือน/เลขบัตร) · เปิดลิงก์เซ็นให้คนในคิว · จอง/ปล่อย · QR ดาวน์โหลดของคนที่เพิ่งเซ็น (≤ 24 ชม.)
+#   พนักงานยังต้องใส่เลขบัตร 5 ตัวท้ายเอง · HR ยกเลิกเครื่องได้ (ec_kiosk_revoke) · เครื่องถูกยกเลิก → {revoked} ไม่ใช่ error (กัน guard แบน IP ไซต์)
+PAIR_MIN = 10
+
+
+def _th(t):
+    return hashlib.sha256(str(t or "").encode()).hexdigest()
+
+
+@fn
+def ec_kiosk_devices(r):
+    _hr(r)
+    rows = r.rows(None, "SELECT id, name, created_at, created_by, paired_at, last_seen, revoked_at, pair_code, pair_exp FROM dbo.ec_kiosk_dev ORDER BY name, id")
+    out = []
+    for x in rows:
+        if not x.get("paired_at") and not x.get("revoked_at") and (_dt(x.get("pair_exp")) or _now()) < _now():
+            continue   # รหัสจับคู่หมดอายุโดยไม่มีใครใช้ — ไม่ต้องแสดง
+        out.append({"id": x["id"], "name": x["name"], "created_by": x.get("created_by"), "paired_at": _iso(x.get("paired_at")),
+                    "last_seen": _iso(x.get("last_seen")), "revoked": bool(x.get("revoked_at")),
+                    "code": x.get("pair_code") if not x.get("paired_at") else None, "code_exp": _iso(x.get("pair_exp")) if not x.get("paired_at") else None})
+    return out
+
+
+@fn
+def ec_kiosk_pair_new(r, p_name):
+    _hr(r)
+    name = str(p_name or "").strip()[:60]
+    if not name:
+        raise E("ตั้งชื่อเครื่องก่อน เช่น แท็บเล็ต 1")
+    code = f"{secrets.randbelow(10 ** 6):06d}"
+    exp = _now() + timedelta(minutes=PAIR_MIN)
+    did = r.val("""INSERT INTO dbo.ec_kiosk_dev (name, pair_code, pair_exp, created_at, created_by) OUTPUT INSERTED.id
+                   VALUES (?, ?, ?, ?, ?)""", name, code, _p(exp), _p(_now()), _me(r))
+    return {"id": did, "name": name, "code": code, "exp": _iso(exp)}
+
+
+@fn
+def ec_kiosk_revoke(r, p_id):
+    _hr(r)
+    r.cur.execute("UPDATE dbo.ec_kiosk_dev SET revoked_at = ?, token_hash = NULL, pair_code = NULL WHERE id = ?", _p(_now()), p_id)
+    return {"ok": True}
+
+
+def _device(r, tok):
+    ensure(r)
+    t = str(tok or "")
+    if len(t) < 30:
+        return None
+    d = (r.rows(None, "SELECT id, name, last_seen FROM dbo.ec_kiosk_dev WHERE token_hash = ? AND revoked_at IS NULL", _th(t)) or [None])[0]
+    if d and (not _dt(d.get("last_seen")) or _dt(d["last_seen"]) < _now() - timedelta(minutes=1)):
+        r.cur.execute("UPDATE dbo.ec_kiosk_dev SET last_seen = ? WHERE id = ?", _p(_now()), d["id"])
+    return d
+
+
+REVOKED = {"revoked": "เครื่องนี้ยังไม่ได้จับคู่ หรือ HR ยกเลิกเครื่องแล้ว — ขอรหัสจับคู่ใหม่จาก HR"}
+
+
+@fn
+def ec_kd_pair(r, p_code):
+    ensure(r)
+    code = re.sub(r"\D", "", str(p_code or ""))
+    d = (r.rows(None, """SELECT id, name, pair_exp FROM dbo.ec_kiosk_dev WHERE pair_code = ? AND paired_at IS NULL AND revoked_at IS NULL""", code) or [None])[0] if len(code) == 6 else None
+    if not d or (_dt(d.get("pair_exp")) or _now()) < _now():
+        return {"error": "รหัสจับคู่ไม่ถูกต้องหรือหมดอายุ — ขอรหัสใหม่จาก HR"}   # error = guard นับ (กันเดารหัส)
+    tok = secrets.token_urlsafe(32)
+    r.cur.execute("UPDATE dbo.ec_kiosk_dev SET token_hash = ?, pair_code = NULL, paired_at = ?, last_seen = ? WHERE id = ?",
+                  _th(tok), _p(_now()), _p(_now()), d["id"])
+    return {"token": tok, "name": d["name"]}
+
+
+@fn
+def ec_kd_list(r, p_dev):
+    d = _device(r, p_dev)
+    if not d:
+        return REVOKED
+    return {"name": d["name"], "list": _kiosk_rows(r)}
+
+
+@fn
+def ec_kd_start(r, p_dev, p_id, p_force=False):
+    d = _device(r, p_dev)
+    if not d:
+        return REVOKED
+    try:
+        t = _make_link(r, int(p_id), f"แท็บเล็ต: {d['name']}")
+    except E as ex:
+        return {"refused": str(ex)}
+    k = _claim(r, int(p_id), d["name"], p_force, f"แท็บเล็ต: {d['name']}")
+    return {**k, "token": t["token"]} if k.get("ok") else k
+
+
+@fn
+def ec_kd_beat(r, p_dev, p_id):
+    d = _device(r, p_dev)
+    if not d:
+        return REVOKED
+    return _claim(r, int(p_id), d["name"], False, f"แท็บเล็ต: {d['name']}") if _emp(r, int(p_id)) else {"ok": False}
+
+
+@fn
+def ec_kd_release(r, p_dev, p_id):
+    d = _device(r, p_dev)
+    if not d:
+        return REVOKED
+    r.cur.execute("UPDATE dbo.ec_emp SET kiosk_device = NULL, kiosk_at = NULL WHERE contract_id = ? AND kiosk_device = ?", int(p_id), d["name"])
+    return {"ok": True}
+
+
+@fn
+def ec_kd_dl(r, p_dev, p_id):
+    """QR ดาวน์โหลดบนแท็บเล็ต — เฉพาะคนที่เพิ่งเซ็นภายใน 24 ชม. (เครื่องหายก็สร้างลิงก์ของคนอื่นไม่ได้ · ลิงก์ยังต้องใช้รหัสของพนักงาน)"""
+    d = _device(r, p_dev)
+    if not d:
+        return REVOKED
+    e = _emp(r, int(p_id))
+    if not e or not e.get("signed_at") or _dt(e["signed_at"]) < _now() - timedelta(hours=24):
+        return {"refused": "แสดง QR ได้เฉพาะคนที่เพิ่งเซ็นภายใน 24 ชั่วโมง — HR ส่งลิงก์ทาง LINE แทนได้"}
+    return _make_dl(r, int(p_id), f"แท็บเล็ต: {d['name']}")
 
 
 # ================================================================================ พนักงาน (ไม่ต้อง login)

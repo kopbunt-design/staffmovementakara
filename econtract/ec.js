@@ -119,8 +119,8 @@ const signMsg = (r, url, exp) => `เรียน คุณ${(r.name_th || "").t
 const dlMsg = (r, url) => `เรียน คุณ${(r.name_th || "").trim()}\n\nสัญญาจ้างงานฉบับลงนามครบทุกฝ่ายพร้อมแล้ว ดาวน์โหลดเก็บไว้ได้ที่\n👉 ${url}\n\nใส่รหัส 5 หลักที่คุณตั้งไว้ตอนลงนาม · ลืมรหัสแจ้งฝ่ายทรัพยากรบุคคลให้ล้างรหัสได้ · ลิงก์นี้ใช้ได้ตลอด`;
 function quickBtn(r, f) {
   if (!canWrite()) return "";
-  if (f.key === "emp_new") return `<button class="btn btn-sm btn-g" data-q="link" data-id="${r.id}">✍️ ส่งลิงก์ให้เซ็น</button><a class="btn btn-sm" href="/econtract/kiosk.html?id=${r.id}">📱 แท็บเล็ต</a>`;
-  if (f.key === "emp_wait") return `<button class="btn btn-sm" data-q="link" data-id="${r.id}">คัดลอกลิงก์อีกครั้ง</button><a class="btn btn-sm" href="/econtract/kiosk.html?id=${r.id}">📱 แท็บเล็ต</a>`;
+  if (f.key === "emp_new") return `<button class="btn btn-sm btn-g" data-q="link" data-id="${r.id}">✍️ ส่งลิงก์ให้เซ็น</button>`;
+  if (f.key === "emp_wait") return `<button class="btn btn-sm" data-q="link" data-id="${r.id}">คัดลอกลิงก์อีกครั้ง</button>`;
   if (f.key === "dl") return `<button class="btn btn-sm btn-g" data-q="dl" data-id="${r.id}">📥 ส่งลิงก์ดาวน์โหลด</button>`;
   if (f.key === "signer" || f.key === "witness") return `<button class="btn btn-sm" data-q="remind" data-id="${r.id}">ส่งอีเมลเตือน</button>`;
   return `<button class="btn btn-sm" data-open="${r.id}">เปิด</button>`;
@@ -150,7 +150,7 @@ function overview() {
   const name = (S.user.user_metadata?.full_name || "").split(" ")[0];
   render(`<div class="ec-hero"><div class="ey">Akara Contract</div><h2>สวัสดี${name ? ` คุณ${esc(name)}` : ""} 👋</h2>
       <p>${F.filter(([, f]) => f.mine).length ? `มีสัญญา <b style="color:#FFCB3D">${F.filter(([, f]) => f.mine).length}</b> ฉบับรอคุณทำขั้นต่อไป` : "ทุกสัญญาเดินตามขั้นตอนเรียบร้อย ไม่มีอะไรค้างที่คุณ"}${soon.length ? ` · <b style="color:#FFCB3D">${soon.length}</b> คนเริ่มงานภายใน 7 วันแต่ยังเซ็นไม่ครบ` : ""}</p>
-      <div class="acts"><a class="btn btn-g" href="#/new">${svg(I.plus).replace("<svg", '<svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2"')} ทำสัญญาจ้าง</a><a class="btn" href="/econtract/kiosk.html">📱 โหมดแท็บเล็ต</a></div></div>
+      <div class="acts"><a class="btn btn-g" href="#/new">${svg(I.plus).replace("<svg", '<svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2"')} ทำสัญญาจ้าง</a><a class="btn" href="#/settings">📱 แท็บเล็ต</a></div></div>
     <div class="kpis">${kpi(I.draft, "ico-blue", "ร่าง / ส่งกลับแก้", by("draft").length, "รอส่งลงนาม", "#/list/draft")}
       ${kpi(I.wait, "ico-gold", "รอบริษัทลงนาม", by("company").length, "ผู้แทนบริษัท + พยาน", "#/list/company")}
       ${kpi(I.emp, "ico-red", "รอพนักงานเซ็น", by("employee").length, "ส่งลิงก์ หรือใช้แท็บเล็ต", "#/employee")}
@@ -195,7 +195,7 @@ function employeePage() {
   const F = S.rows.map(r => [r, flow(r)]).filter(([, f]) => f.g === "employee" || f.g === "deliver")
     .sort(([a], [b]) => String(a.start_date).localeCompare(String(b.start_date)));
   render(head("พนักงานลงนาม", "ให้พนักงานเซ็น", "ผู้แทนบริษัทและพยานลงนามครบแล้ว — ส่งลิงก์ทาง LINE / SMS หรือให้เซ็นที่แท็บเล็ต") +
-    `<a class="ec-tablet" href="/econtract/kiosk.html"><span class="ic">${svg(I.tab)}</span><span><b>โหมดแท็บเล็ต</b><span>พนักงานอยู่ตรงหน้า? เปิดบนแท็บเล็ตกลาง แตะชื่อ แล้วยื่นให้เซ็นได้เลย · เสร็จแล้วสแกน QR เก็บสัญญาเข้ามือถือ</span></span><em>เปิด ›</em></a>
+    `<a class="ec-tablet" href="#/settings"><span class="ic">${svg(I.tab)}</span><span><b>โหมดแท็บเล็ต</b><span>ทุกคนในตารางนี้ขึ้นคิวบนแท็บเล็ตที่จับคู่แล้วอัตโนมัติ — แตะชื่อบนแท็บเล็ตแล้วยื่นให้เซ็น · เสร็จแล้วสแกน QR เก็บสัญญาเข้ามือถือ</span></span><em>แท็บเล็ต ›</em></a>
     <div class="card mt"><div class="tbl-wrap">${F.length ? `<table class="tbl"><thead><tr><th>พนักงาน</th><th>เริ่มงาน</th><th>สถานะ</th><th></th></tr></thead><tbody>
       ${F.map(([r, f]) => { const d = daysTo(r.start_date); return `<tr class="click" data-open="${r.id}"><td>${whoCell(r)}</td>
         <td style="white-space:nowrap">${esc(thLong(r.start_date))}${d !== null && d <= 7 && d >= -30 ? `<span class="ec-nx ec-hot">${d < 0 ? `เริ่มงานแล้ว ${-d} วัน` : d === 0 ? "เริ่มวันนี้" : `อีก ${d} วัน`}</span>` : ""}</td>
@@ -203,13 +203,81 @@ function employeePage() {
       : `<div class="empty">ไม่มีสัญญารอพนักงานเซ็น</div>`}</div></div>`);
 }
 
-// ---------------------------------------------------------------- ตั้งค่าอีเมล
+// ---------------------------------------------------------------- ตั้งค่า: แท็บเล็ต (จับคู่เครื่อง ไม่ต้องเข้าบัญชี HR) + แบบอีเมล
+const KIOSK_URL = () => `${location.origin}/econtract/kiosk.html`;
 function settings() {
-  render(head("ตั้งค่า", "แบบอีเมลแจ้งลงนาม", `โหมดส่ง: <b>${S.mailCfg.mode === "auto" ? "ส่งอัตโนมัติจากอีเมลกลาง" : "ดาวน์โหลดไฟล์เมลเปิดใน Outlook"}</b> (ตั้งที่หน้าออกหนังสือ HR → ตั้งค่า) · ลิงก์ให้พนักงานเซ็นส่งทาง LINE / SMS ไม่ใช้อีเมล`) +
-    `<div class="card card-b fx-legacy" id="ecTpl">${tplEditorHTML(S.mailTpl, S.tplKey, k => MAIL_TO[k] || "-")}</div>
+  render(head("ตั้งค่า", "แท็บเล็ต · แบบอีเมล", `โหมดส่งอีเมล: <b>${S.mailCfg.mode === "auto" ? "ส่งอัตโนมัติจากอีเมลกลาง" : "ดาวน์โหลดไฟล์เมลเปิดใน Outlook"}</b> (ตั้งที่หน้าออกหนังสือ HR → ตั้งค่า) · ลิงก์ให้พนักงานเซ็นส่งทาง LINE / SMS ไม่ใช้อีเมล`) +
+    (canWrite() ? `<div class="card card-b" id="ecTabs"><div class="ee-load" style="padding:16px;color:var(--ink-3)">กำลังโหลดแท็บเล็ต…</div></div>` : "") +
+    `<div class="card card-b fx-legacy mt" id="ecTpl">${tplEditorHTML(S.mailTpl, S.tplKey, k => MAIL_TO[k] || "-")}</div>
     <div class="card card-b mt" style="font-size:13px;color:var(--ink-2)">ลายเซ็นของผู้แทนบริษัท / พยาน ตั้งที่ “ลายเซ็นของฉัน” หน้าออกหนังสือ HR · ผู้แทนบริษัทต้องมีสิทธิ์ “ลงนามสัญญาจ้างงาน” · พยานเป็นคนออกสัญญา (HR ที่มีสิทธิ์ทำสัญญา) ก็ได้</div>`);
   wireTplEditor($("#ecTpl"), S.mailTpl, { sample: { person: "นายทดสอบ สมมติ", kind: "สัญญาจ้างงาน · เจ้าหน้าที่", emp_code: "เริ่มงาน 2027-01-05",
     link: `${location.origin}/econtract/#/c/1`, reason: "แก้เงินเดือน", requester: "HR", approver: "ผู้แทนบริษัท" }, onSwitch: k => { S.tplKey = k; settings(); } });
+  if (canWrite()) tablets();
+}
+async function tablets() {
+  const box = $("#ecTabs"); if (!box) return;
+  let list = [];
+  try { const { data, error } = await supabase.rpc("ec_kiosk_devices"); if (error) throw error; list = data || []; }
+  catch (e) { box.innerHTML = `<p class="ec-bad">โหลดรายการแท็บเล็ตไม่ได้: ${esc(e.message)}</p>`; return; }
+  const ago = iso => { if (!iso) return "ยังไม่เคยใช้"; const m = Math.round((Date.now() - Date.parse(iso)) / 6e4);
+    return m < 2 ? "ออนไลน์อยู่" : m < 60 ? `ใช้ล่าสุด ${m} นาทีที่แล้ว` : `ใช้ล่าสุด ${thDT(iso)}`; };
+  const live = list.filter(d => !d.revoked);
+  box.innerHTML = `<div style="display:flex;align-items:flex-start;gap:12px;flex-wrap:wrap"><div style="flex:1;min-width:240px"><b style="font-size:15.5px">📱 แท็บเล็ตให้พนักงานเซ็น</b>
+      <div style="font-size:13px;color:var(--ink-2);margin-top:4px">ไม่ต้องเข้าบัญชี HR บนแท็บเล็ต — เปิด <a data-t="url" style="cursor:pointer;text-decoration:underline">${esc(KIOSK_URL())}</a> บนแท็บเล็ต แล้วใส่รหัสจับคู่ 6 หลักครั้งเดียว<br>
+      แท็บเล็ตเห็นเฉพาะชื่อ / ตำแหน่ง / วันเริ่มงานของคนที่รอเซ็น (ไม่เห็นเงินเดือน · เลขบัตร) · พนักงานยังต้องใส่เลขบัตร 5 ตัวท้ายเอง · เครื่องหายกด “ยกเลิกเครื่อง” ได้ทันที</div></div>
+      <button class="btn btn-g" data-t="pair">＋ จับคู่แท็บเล็ต</button></div>
+    ${live.length ? `<div class="ec-devs">${live.map(d => `<div class="ec-dev ${d.code ? "wait" : ""}"><span class="ic">${svg(I.tab)}</span><span class="t"><b>${esc(d.name)}</b>
+      <span>${d.code ? `รอจับคู่ · รหัส <b style="letter-spacing:2px">${esc(d.code)}</b>` : `${esc(ago(d.last_seen))} · จับคู่ ${esc(thDT(d.paired_at))}`}</span></span>
+      <button class="btn btn-sm" data-rv="${d.id}" data-n="${esc(d.name)}">${d.code ? "ยกเลิกรหัส" : "ยกเลิกเครื่อง"}</button></div>`).join("")}</div>`
+      : `<div class="empty" style="padding:18px 0 4px">ยังไม่มีแท็บเล็ตที่จับคู่ — กด “จับคู่แท็บเล็ต”</div>`}`;
+  box.querySelector('[data-t="url"]').onclick = () => copy(KIOSK_URL(), "คัดลอกลิงก์โหมดแท็บเล็ตแล้ว");
+  box.querySelector('[data-t="pair"]').onclick = () => pairDialog(live);
+  box.querySelectorAll("[data-rv]").forEach(b => b.onclick = async () => {
+    if (!confirm(`ยกเลิก “${b.dataset.n}”?\nเครื่องนี้จะเปิดคิวไม่ได้อีก จนกว่าจะจับคู่ใหม่`)) return;
+    const { error } = await supabase.rpc("ec_kiosk_revoke", { p_id: +b.dataset.rv }); if (error) return toast(error.message, "error");
+    toast("ยกเลิกเครื่องแล้ว", "success"); tablets();
+  });
+}
+function pairDialog(live) {
+  const used = new Set(live.filter(d => !d.code).map(d => d.name));
+  let name = [1, 2, 3, 4, 5].map(n => `แท็บเล็ต ${n}`).find(n => !used.has(n)) || "", iv = null, poll = null;
+  const ov = document.createElement("div"); ov.className = "ec-ov";
+  const close = () => { clearInterval(iv); clearInterval(poll); ov.remove(); tablets(); };
+  const step1 = () => {
+    ov.innerHTML = `<div class="ec-ovc"><h3>จับคู่แท็บเล็ต</h3><p>เลือกชื่อเครื่อง (ใช้บอกว่าใครกำลังเซ็นที่เครื่องไหน)</p>
+      <div class="ec-pick">${[1, 2, 3, 4, 5].map(n => `<button data-n="แท็บเล็ต ${n}" class="${name === `แท็บเล็ต ${n}` ? "on" : ""}">📱<b>${n}</b>${used.has(`แท็บเล็ต ${n}`) ? "<i>มีแล้ว</i>" : ""}</button>`).join("")}</div>
+      <input class="ec-in" id="ecDevN" placeholder="หรือพิมพ์ชื่อเอง เช่น แท็บเล็ตพิจิตร" value="${esc(name)}" maxlength="40">
+      ${used.has(name) ? `<p class="ec-bad" style="font-size:12.5px;margin:6px 0 0">มี “${esc(name)}” อยู่แล้ว — ตัวเดิมจะยังใช้ได้ (ยกเลิกเองได้ภายหลัง)</p>` : ""}
+      <div class="ec-ovb"><button class="btn" data-x>ยกเลิก</button><button class="btn btn-g" data-go>สร้างรหัสจับคู่ →</button></div></div>`;
+    ov.querySelectorAll("[data-n]").forEach(b => b.onclick = () => { name = b.dataset.n; step1(); });
+    ov.querySelector("#ecDevN").oninput = e => { name = e.target.value.trim(); };
+    ov.querySelector("[data-x]").onclick = close;
+    ov.querySelector("[data-go]").onclick = async () => {
+      if (!name) return toast("ตั้งชื่อเครื่องก่อน", "error");
+      const { data, error } = await supabase.rpc("ec_kiosk_pair_new", { p_name: name }); if (error) return toast(error.message, "error");
+      step2(data);
+    };
+  };
+  const step2 = d => {
+    const end = Date.parse(d.exp);
+    ov.innerHTML = `<div class="ec-ovc" style="text-align:center"><h3>${esc(d.name)}</h3>
+      <p>บนแท็บเล็ต เปิด <b>${esc(KIOSK_URL())}</b><br>แล้วใส่รหัสนี้</p>
+      <div class="ec-code">${esc(d.code.slice(0, 3))}<span></span>${esc(d.code.slice(3))}</div>
+      <p class="ec-cd" id="ecCd"></p>
+      <div class="ec-ovb" style="justify-content:center"><button class="btn" data-u>📋 คัดลอกลิงก์แท็บเล็ต</button><button class="btn" data-x>ปิด</button></div></div>`;
+    ov.querySelector("[data-x]").onclick = close;
+    ov.querySelector("[data-u]").onclick = () => copy(KIOSK_URL(), "คัดลอกลิงก์แล้ว");
+    const tick = () => { const s = Math.max(0, Math.round((end - Date.now()) / 1000)); const x = $("#ecCd");
+      if (x) x.textContent = s ? `รหัสหมดอายุใน ${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")} นาที · ใช้ได้ครั้งเดียว` : "รหัสหมดอายุแล้ว — สร้างใหม่ได้"; };
+    tick(); iv = setInterval(tick, 1000);
+    poll = setInterval(async () => {
+      const { data } = await supabase.rpc("ec_kiosk_devices");
+      const me = (data || []).find(x => x.id === d.id);
+      if (me?.paired_at) { toast(`จับคู่ ${d.name} แล้ว ✓`, "success"); close(); }
+    }, 3000);
+  };
+  document.body.appendChild(ov); ov.onclick = e => { if (e.target === ov) close(); };
+  step1();
 }
 
 // ---------------------------------------------------------------- อีเมลขอลงนาม (ส่งอัตโนมัติ หรือไฟล์ .eml)
@@ -380,8 +448,8 @@ function contract(r, missingId) {
       ${EMP.locked ? `<div class="ec-next red" style="padding:10px 12px;margin-top:10px"><b style="font-size:13px">🔒 ใส่เลข/รหัสผิดหลายครั้ง ล็อกอยู่ ${EMP.locked} นาที</b><div class="acts"><button class="btn btn-sm" data-e="unlock">ปลดล็อก</button></div></div>` : ""}
       ${!signed ? (noId ? `<p class="ec-bad" style="font-size:12.5px">ใส่เลขบัตรประชาชนในสัญญาก่อน — พนักงานใช้ 5 ตัวท้ายยืนยันตัว</p>`
         : EMP.sign_token && !s.expired ? `<div class="ec-link"><input class="inp" readonly value="${esc(empUrl(EMP.sign_token))}"><button class="btn btn-sm btn-g" data-e="msg">คัดลอกข้อความ LINE</button><button class="btn btn-sm" data-e="url">ลิงก์</button></div>
-          <div class="ec-meta">${s.opened_at ? `◔ พนักงานเปิดอ่านแล้ว ${esc(thDT(s.opened_at))} · ยังไม่ได้ลงนาม` : "ยังไม่ได้เปิด"} · ใช้ได้ถึง ${esc(thLong(String(s.link_exp || "").slice(0, 10)))} · <a data-e="rotate">สร้างลิงก์ใหม่</a> · <a href="/econtract/kiosk.html?id=${r.id}">📱 เซ็นที่แท็บเล็ต</a></div>`
-        : `${s.expired ? `<p class="ec-bad" style="font-size:12.5px;margin:8px 0">ลิงก์เดิมหมดอายุแล้ว</p>` : ""}<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button class="btn btn-sm btn-g" data-e="new">✍️ สร้างลิงก์ส่ง LINE / SMS</button><a class="btn btn-sm" href="/econtract/kiosk.html?id=${r.id}">📱 เซ็นที่แท็บเล็ต</a></div>
+          <div class="ec-meta">${s.opened_at ? `◔ พนักงานเปิดอ่านแล้ว ${esc(thDT(s.opened_at))} · ยังไม่ได้ลงนาม` : "ยังไม่ได้เปิด"} · ใช้ได้ถึง ${esc(thLong(String(s.link_exp || "").slice(0, 10)))} · <a data-e="rotate">สร้างลิงก์ใหม่</a> · 📱 หรือเซ็นที่แท็บเล็ต (ขึ้นคิวอัตโนมัติ)</div>`
+        : `${s.expired ? `<p class="ec-bad" style="font-size:12.5px;margin:8px 0">ลิงก์เดิมหมดอายุแล้ว</p>` : ""}<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button class="btn btn-sm btn-g" data-e="new">✍️ สร้างลิงก์ส่ง LINE / SMS</button><span style="font-size:12.5px;color:var(--ink-3);align-self:center">หรือเซ็นที่แท็บเล็ต — ขึ้นคิวอัตโนมัติ</span></div>
           <div class="ec-meta" style="margin-top:6px">พนักงานยืนยันด้วยเลขบัตร 5 ตัวท้าย อ่าน เซ็น แล้วตั้งรหัส 5 หลักเอง · ลิงก์ใช้ได้ 14 วัน</div>`)
       : `<p class="ec-ok" style="font-size:13px;margin:8px 0">✓ พนักงานลงนามแล้ว ${esc(thDT(s.signed_at))}${s.pin ? "" : " · <b>รหัสถูกล้าง</b> รอพนักงานตั้งใหม่"}${EMP.filed ? " · 📁 อยู่ในแฟ้มพนักงานแล้ว" : ""}</p>
         ${EMP.dl_token ? `<div class="ec-link"><input class="inp" readonly value="${esc(empUrl(EMP.dl_token))}"><button class="btn btn-sm btn-g" data-e="dlmsg">คัดลอกข้อความ LINE</button><button class="btn btn-sm" data-e="dlurl">ลิงก์</button></div>
