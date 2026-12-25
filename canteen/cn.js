@@ -82,7 +82,7 @@ async function boot() {
     const people = emps.map(e => ({ code: String(e.emp_code).toUpperCase(), name: `${e.firstname_th || ""} ${e.lastname_th || ""}`.trim(),
       name_en: `${e.firstname_en || ""} ${e.lastname_en || ""}`.trim(), kind: /^SUB/i.test(e.emp_code) ? "sub" : "akr", dept: e.department,
       left: !!e.end_date && e.status !== "Active", left_on: e.end_date ? String(e.end_date).slice(0, 10) : null }))
-      .concat(B.subs.map(s => ({ code: s.code, name: s.name, name_en: s.name, kind: "sub", ac: s.ac, dept: s.company, left: s.left, left_on: s.left_on })));
+      .concat(B.subs.map(s => ({ code: s.code, name: s.name_th || s.name, name_en: s.name, kind: "sub", ac: s.ac, emp: s.emp, dept: s.company, left: s.left, left_on: s.left_on })));
     // ค่าจ้างเหมา 3% (บัตร SUB) — ไม่ซ้ำกับทะเบียน SUB/พนักงาน (user 2026-12-18)
     const have = new Set(people.map(p => p.code));
     for (const c of B.contract || []) if (c.code && !have.has(c.code))
@@ -256,7 +256,7 @@ function wireDay(st) {
 function showCands() {
   const v = $("#eCode").value, list = C.resolveCode(v, S.ix).slice(0, 6), box = $("#eCands");
   if (!S.pick && list.length === 1) S.pick = list[0].code;
-  box.innerHTML = !v.trim() ? "" : list.length ? list.map(p => `<button class="cand ${S.pick === p.code ? "on" : ""} ${p.left ? "left" : ""}" data-c="${esc(p.code)}"><b>${esc(p.code)}</b>${esc(p.name)}${p.dept ? ` · ${esc(p.dept)}` : ""}${p.left ? " · ออกแล้ว" : ""}</button>`).join("")
+  box.innerHTML = !v.trim() ? "" : list.length ? list.map(p => `<button class="cand ${S.pick === p.code ? "on" : ""} ${p.left ? "left" : ""}" data-c="${esc(p.code)}"><b>${esc(p.code)}</b>${esc(p.name)}${p.emp ? ` · ID ${esc(p.emp)}` : ""}${p.dept ? ` · ${esc(p.dept)}` : ""}${p.left ? " · ออกแล้ว" : ""}</button>`).join("")
     + (list.length > 1 && !S.pick ? `<span class="small muted" style="align-self:center">มีหลายคน — กดเลือกคนที่ตรงกับใบ</span>` : "")
     : `<span class="small" style="color:var(--amber-600)">ไม่พบในทะเบียน — Enter เพื่อบันทึกตามที่เขียน (นับ 1 มื้อ)</span>`;
   box.querySelectorAll("[data-c]").forEach(b => b.onclick = () => { S.pick = b.dataset.c; showCands(); $("#eCode").focus(); });
@@ -266,7 +266,7 @@ function groupCands() {
   const inp = $("#eName"), box = $("#eCands"), v = inp.value;
   const m = v.match(/^(.*?)(?:ผู้รับ\s*)([^·]*)$/), head = m ? m[1] : "", q = (m ? m[2] : v).trim();
   const list = q.length >= 2 ? C.resolveCode(q, S.ix).slice(0, 8) : [];
-  box.innerHTML = list.map(p => `<button class="cand ${p.left ? "left" : ""}" data-c="${esc(p.code)}"><b>${esc(p.code)}</b>${esc(p.name)}${p.dept ? ` · ${esc(p.dept)}` : ""}${p.left ? " · ออกแล้ว" : ""}</button>`).join("");
+  box.innerHTML = list.map(p => `<button class="cand ${p.left ? "left" : ""}" data-c="${esc(p.code)}"><b>${esc(p.code)}</b>${esc(p.name)}${p.emp ? ` · ID ${esc(p.emp)}` : ""}${p.dept ? ` · ${esc(p.dept)}` : ""}${p.left ? " · ออกแล้ว" : ""}</button>`).join("");
   box.querySelectorAll("[data-c]").forEach(b => b.onclick = () => { const p = S.ix.byCode.get(b.dataset.c);
     const pre = m ? head : "", dept = p.dept && !pre.includes(p.dept) ? `${p.dept} · ` : "";
     inp.value = `${pre || dept}ผู้รับ ${p.name} (${p.code})`; box.innerHTML = ""; inp.focus(); });

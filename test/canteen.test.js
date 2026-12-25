@@ -4,7 +4,7 @@ ObjC.import('Foundation');
 const read = p => $.NSString.stringWithContentsOfFileEncodingError(p, $.NSUTF8StringEncoding, null).js;
 const ROOT = $.NSFileManager.defaultManager.currentDirectoryPath.js;
 const M = new Function(read(`${ROOT}/js/canteen-calc.js`).replace(/^export /gm, "") +
-  "; return { boxOfFile, dateOfFile, parseScan, indexPeople, mapCard, resolveCode, unitLines, dayChecks, periodOf, docNo, catOf, lineOf, menuOpts, menuCount };")();
+  "; return { boxOfFile, dateOfFile, parseScan, indexPeople, mapCard, resolveCode, byNameSearch, unitLines, dayChecks, periodOf, docNo, catOf, lineOf, menuOpts, menuCount };")();
 let P = 0, F = 0;
 const eq = (a, b, m) => { if (JSON.stringify(a) === JSON.stringify(b)) P++; else { F++; console.log("FAIL " + m + "\n  got =" + JSON.stringify(a) + "\n  want=" + JSON.stringify(b)); } };
 
@@ -43,6 +43,9 @@ eq(M.resolveCode("SUB861", ix).map(p => p.code), ["SUB861"], "เขียน SU
 eq(M.resolveCode("akr861", ix).map(p => p.code), ["AKR23020861", "AKR19010861"], "AKR นำหน้า = เฉพาะพนักงาน");
 eq(M.resolveCode("9445", ix).map(p => p.code), ["SUB1949"], "เลข AC ของ SUB");
 eq(M.resolveCode("abc", ix), [], "อ่านไม่ออก");
+{ const ix2 = M.indexPeople([{ code: "SUB127", name: "อุดม รุ่งโรจน์", name_en: "Udom Rungrod", kind: "sub", emp: "0311079" }, { code: "SUB125", name: "สังวาลย์ วงค์ก๋องแก้ว", name_en: "Sangwan Wongkongkaew", kind: "sub", emp: "12003" }]);
+  eq([M.resolveCode("0311079", ix2), M.resolveCode("311079", ix2), M.resolveCode("12003", ix2)].map(l => l.map(p => p.code)), [["SUB127"], ["SUB127"], ["SUB125"]], "รหัสพนักงานของบริษัทผู้รับเหมา (มี/ไม่มี 0 นำหน้า)");
+  eq(M.byNameSearch("อุดม", ix2).map(p => p.code), ["SUB127"], "SUB ค้นด้วยชื่อไทยได้"); }
 eq(M.resolveCode("ใกล้รุ่ง", ix).map(p => p.code), ["AKR24051167"], "พิมพ์ชื่อไทย");
 eq(M.resolveCode("klai", ix).map(p => p.code), ["AKR24051167"], "พิมพ์ชื่ออังกฤษบางส่วน");
 eq(M.resolveCode("พงษ์ ชัย", ix).map(p => p.code), ["AKR23020861"], "ชื่อ + นามสกุลบางส่วน");

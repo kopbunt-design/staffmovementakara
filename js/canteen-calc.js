@@ -72,13 +72,15 @@ export function parseScan(aoa, fileName) {
 // ---------------------------------------------------------------- ทะเบียน (พนักงาน + SUB)
 // people = [{code, name, name_en, kind:"akr"|"sub", ac, dept, left}] · ชื่ออังกฤษใช้จับคู่บัตรที่รหัสไม่ตรงทะเบียน
 export function indexPeople(people) {
-  const byCode = new Map(), byName = new Map(), byAc = new Map();
+  const byCode = new Map(), byName = new Map(), byAc = new Map(), byEmp = new Map();
   for (const p of people) {
     byCode.set(String(p.code).toUpperCase(), p);
     for (const n of [p.name_en, p.name]) { const k = normName(n); if (k) (byName.get(k) || byName.set(k, []).get(k)).push(p); }
     if (p.ac) (byAc.get(String(p.ac)) || byAc.set(String(p.ac), []).get(String(p.ac))).push(p);
+    // รหัสพนักงานของบริษัทผู้รับเหมา (ทะเบียน SUB co_emp_id) — เก็บทั้งแบบมี/ไม่มี 0 นำหน้า
+    if (p.emp) for (const k of new Set([String(p.emp).toUpperCase(), String(p.emp).replace(/^0+(?=\d)/, "")])) (byEmp.get(k) || byEmp.set(k, []).get(k)).push(p);
   }
-  return { byCode, byName, byAc, list: people };
+  return { byCode, byName, byAc, byEmp, list: people };
 }
 // รหัสบนบัตร → คนในทะเบียน: ตรงรหัส · ไม่ตรง = ชื่อเหมือนคนเดียว (เช่นบัตร AKR25081315 แต่ทะเบียน AKR25101315)
 export function mapCard(code, name, ix) {
@@ -93,6 +95,7 @@ export function resolveCode(input, ix) {
   const raw = String(input || "").trim().toUpperCase().replace(/\s+/g, "");
   if (!raw) return [];
   if (ix.byCode.has(raw)) return [ix.byCode.get(raw)];
+  if (ix.byEmp?.has(raw) && !/^\d+$/.test(raw)) return ix.byEmp.get(raw);
   const digits = raw.replace(/^(AKR|SUB)/, "");
   if (!/^\d{1,8}$/.test(digits)) return /^(AKR|SUB)?\d*$/.test(raw) ? [] : byNameSearch(input, ix);
   const want = raw.startsWith("AKR") ? "akr" : raw.startsWith("SUB") ? "sub" : null, out = new Set();
@@ -104,6 +107,7 @@ export function resolveCode(input, ix) {
     if (p.kind === "sub" && c === "SUB" + String(+digits)) out.add(p);
   }
   if (!want || want === "sub") for (const p of ix.byAc.get(String(+digits)) || []) out.add(p);
+  if (!want || want === "sub") for (const p of [...(ix.byEmp?.get(digits) || []), ...(ix.byEmp?.get(digits.replace(/^0+(?=\d)/, "")) || [])]) out.add(p);
   const list = [...out];
   // คนที่ยังทำงานอยู่มาก่อน
   return list.sort((a, b) => (a.left ? 1 : 0) - (b.left ? 1 : 0));
