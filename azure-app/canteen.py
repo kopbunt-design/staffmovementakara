@@ -244,7 +244,8 @@ def cn_boot(r):
     s = r.signer(r.uid) or {}
     ms = r.rows(None, "SELECT mode FROM dbo.mail_settings WHERE id = 1")
     subs = r.rows(None, """SELECT w.sub_no, w.ac_no, w.first_name, w.last_name, w.title_th, w.first_name_th, w.last_name_th, w.co_emp_id, w.status, w.left_on, c.name AS company
-                           FROM dbo.sub_workers w LEFT JOIN dbo.sub_companies c ON c.id = w.company_id WHERE w.sub_no IS NOT NULL""")
+                           FROM dbo.sub_workers w LEFT JOIN dbo.sub_companies c ON c.id = w.company_id
+                           WHERE w.sub_no IS NOT NULL OR NULLIF(LTRIM(RTRIM(w.co_emp_id)), N'') IS NOT NULL""")
     # ค่าจ้างเหมา 3% (ที่ปรึกษา/ลูกจ้างชั่วคราว) ใช้บัตร SUB และทานที่โรงอาหารด้วย (user 2026-12-18)
     try:
         cts = r.rows(None, "SELECT worker_code, name_th, name_en, department, is_active, end_date FROM dbo.contract_workers WHERE worker_code IS NOT NULL")
@@ -260,7 +261,8 @@ def cn_boot(r):
             "me": {"name": s.get("name_th") or s.get("name_en") or _me(r), "title": s.get("title_th") or s.get("title_en"),
                    "has_sig": bool(s.get("signature_path"))},
             # ชื่อไทย + รหัสพนักงานของบริษัทผู้รับเหมา (ใบลงชื่อเขียนมาแบบนี้ — user 2026-12-25)
-            "subs": [{"code": x["sub_no"].upper(), "ac": x["ac_no"], "name": f"{x['first_name'] or ''} {x['last_name'] or ''}".strip(),
+            # คนใหม่ที่ยังไม่มีเลข SUB (ยังไม่มีบัตร = เขียนใบลงชื่อ) → รหัส "SUB-<รหัสพนักงานบริษัท>" (นับเป็น SUB)
+            "subs": [{"code": (x["sub_no"] or f"SUB-{x['co_emp_id'].strip()}").upper(), "ac": x["ac_no"], "name": f"{x['first_name'] or ''} {x['last_name'] or ''}".strip(),
                       "name_th": f"{x.get('first_name_th') or ''} {x.get('last_name_th') or ''}".strip(), "emp": (x.get("co_emp_id") or "").strip() or None,
                       "company": x["company"], "left": x["status"] == "left", "left_on": str(x["left_on"])[:10] if x.get("left_on") else None}
                      for x in subs],
